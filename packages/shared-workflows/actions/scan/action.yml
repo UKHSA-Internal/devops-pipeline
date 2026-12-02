@@ -56,6 +56,9 @@ runs:
       id: setup
       if: ${{ env.ACT != 'true' }}
       uses: snyk/actions/setup@9adf32b1121593767fc3c057af55b55db032dc04 # v1.0.0
+      # The SHA pins the action, not the CLI, so the CLI version is pinned here too.
+      with:
+        snyk-version: v1.1309.0
 
     - name: Run Snyk Code
       id: snyk
@@ -64,8 +67,8 @@ runs:
       env:
         SNYK_TOKEN: ${{ inputs.snyk_token }}
       run: |
-        # TODO: Replace with the Snyk organisation ID. It identifies the organisation and is not a secret.
-        ORG_ID="REPLACE-WITH-SNYK-ORG-ID"
+        # Identifies the Snyk organisation; not a secret.
+        ORG_ID="<ORG_ID>"
 
         mkdir -p scan-results
         # Snyk's exit code is the result, so a non-zero code must not stop this step.
