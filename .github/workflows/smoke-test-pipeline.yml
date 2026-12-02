@@ -17,5 +17,6 @@ jobs:
     # cross-repository problem, for example a consumer's own token or
     # permissions.
     uses: UKHSA-Internal/devops-pipeline/.github/workflows/standard-pipeline.yml@v1-canary
+    secrets: inherit
     with:
       settings_path: sample-app/.github/smoke-test-settings.yml

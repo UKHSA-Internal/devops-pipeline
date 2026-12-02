@@ -24,6 +24,32 @@ for OIDC and the optional `settings_path` input.
 The [app-template caller](../packages/app-template/.github/workflows/pipeline.yml)
 uses the same `uses:` reference. The workflow reference must be literal.
 
+### Required: `secrets: inherit` (pipeline release 1.5.0)
+
+Every caller must add `secrets: inherit` to the job that calls the pipeline.
+This is a required change for existing callers: without it the Scan stage
+fails, and so does the run.
+
+Why: the Scan stage runs Snyk Code, which needs `SNYK_TOKEN`. Platform owns
+that token as a GitHub organisation secret ([ADR 0009](adr/0009-scan-stage-mvp.md)),
+so a service holds no secret of its own and passes nothing explicitly.
+
+What the pipeline does with it: `secrets: inherit` hands the pipeline all of
+the caller's secrets, but the pipeline uses only `SNYK_TOKEN`, in the Scan
+stage only. No other stage reads it, and the pipeline does not print or store
+it.
+
+## Scan
+
+The Scan stage runs Snyk Code over the repository's source. It runs in
+advisory mode: the run record's `scan_results` lists the findings by severity
+(`high`, `medium`, `low`; Snyk Code has no Critical), and findings never stop
+a run. A scan that cannot run fails the stage; it is never counted as a pass.
+`would_block` shows whether blocking mode would have failed the run. The
+Scan stage is skipped under `act`. Dependabot pull requests get the token
+through the Dependabot organisation secret; pull requests from forks get no
+secrets, so Scan fails there.
+
 ## Configure the service
 
 Start with the [app-template settings](../packages/app-template/.github/pipeline-settings.yml)
@@ -168,7 +194,8 @@ for the complete contract and options.
 
 The Check stage validates settings, then the pipeline sets up the service's
 language runtime and runs the configured tests (`test_command`, or the suites
-of a `test` block) and the placeholder scan.
+of a `test` block) and the Scan stage, which runs Snyk Code in advisory mode
+(see [Scan](#scan)).
 Pushes additionally build, deploy and verify the service; pull requests stop
 after Scan, so they never build an image or deploy. It records a run report
 and passes the full-commit-SHA image tag to each deployment. Deployments
@@ -372,7 +399,9 @@ When approval stops Production:
   does not guess why.
 
 `simulated_stages` lists stages that are placeholders. See the
-[README](../README.md#simulated-stages).
+[README](../README.md#simulated-stages). `scan_results` has one entry per scan
+(`name`, `tool`, `tool_version`, `mode`, `result`, `high`, `medium`, `low`,
+`would_block`); it is empty when the Scan stage did not produce a result.
 
 After a re-run, the record shows the approvals the GitHub API returns, which
 may include approvals from earlier attempts of the same run.
@@ -400,6 +429,7 @@ The text in angle brackets varies.
 | `<environment> was approved more than 24 hours after the gate opened (<time>). Start a new run, or use 'Re-run all jobs'. 'Re-run failed jobs' reuses the original gate time and expires again.` (title "Approval expired") | Approval check | Start a new run, or use "Re-run all jobs". Do not use "Re-run failed jobs". |
 | `Invalid gate open time '<value>'; failing closed.` | Approval check | Start a new run. If it repeats, report it to the platform team. |
 | `Approval details are unavailable (<reason>). Grant 'actions: read' to the caller workflow.` | Report (warning) | Add `actions: read` to the caller. The run record shows `approvals_unavailable: true` until you do. |
+| `SNYK_TOKEN is empty, so Scan cannot run. Add "secrets: inherit" to the caller workflow.` | Scan | Add `secrets: inherit` to the caller job that calls the pipeline. Pull requests from forks never receive secrets, so Scan fails on them. Dependabot pull requests need the token as a Dependabot organisation secret. |
 
 For local development and limitations of the sample pipeline, see
 [local development](local-development.md).

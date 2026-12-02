@@ -286,6 +286,7 @@ jobs:
       id-token: write
       packages: write
     uses: ./.github/workflows/standard-pipeline.yml
+    secrets: inherit
     with:
       settings_path: sample-app/.github/smoke-test-settings.yml
 

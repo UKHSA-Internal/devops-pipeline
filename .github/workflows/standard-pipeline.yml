@@ -7,6 +7,11 @@ on:
         description: 'Path to pipeline settings file'
         required: false
         type: string
+    secrets:
+      # Only the Scan job uses it (ADR 0009). Callers supply it with 'secrets: inherit'.
+      SNYK_TOKEN:
+        description: 'Snyk API token for the Scan stage'
+        required: false
 
 # No workflow-level permissions: a called workflow can only reduce what its
 # caller grants, so every job sets contents: read itself. Only approval-guard
@@ -260,13 +265,19 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      scan_results: ${{ steps.scan.outputs.scan_results }}
     steps:
       - name: Checkout Caller Repo
         uses: actions/checkout@v7
         if: ${{ env.ACT != 'true' }}
 
       - name: Execute Scan Step
+        id: scan
         uses: ./packages/shared-workflows/actions/scan
+        with:
+          snyk_token: ${{ secrets.SNYK_TOKEN }}
+          mode: advisory
 
   build:
     name: Build
@@ -635,6 +646,7 @@ jobs:
           check_result: ${{ needs.check.result }}
           test_result: ${{ needs.test.result }}
           scan_result: ${{ needs.scan.result }}
+          scan_results: ${{ needs.scan.outputs.scan_results }}
           build_result: ${{ needs.build.result }}
           deploy_dev_result: ${{ needs.deploy-dev.result }}
           deploy_preprod_result: ${{ needs.deploy-preprod.result }}
