@@ -14,6 +14,7 @@ WARNING = "Warning"
 
 CATEGORIES = ("Development", "Pre-production", "Production")
 APPROVAL_MODES = ("all-approvers", "single-approver", "unattended")
+BUILD_PLATFORMS = ("linux/amd64", "linux/arm64")
 ENVIRONMENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 URL_PATH = re.compile(r"/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*")
 ACCOUNT_ID = re.compile(r"[0-9]{12}")
@@ -66,6 +67,10 @@ SETTINGS_VERSIONS = {
         "service.test.final",
         "service.test.final.name",
         "service.test.final.command",
+    ),
+    "1.2": (
+        "build",
+        "build.platform",
     ),
 }
 
@@ -418,6 +423,22 @@ def test_paths(settings, report):
         return  # Reported by CHK-16.
     paths_message = "must be a list of relative paths inside the repository, without '..'"
     _path_list(report, test, "service.test.collect", is_relative_path, paths_message, required=False)
+
+
+# build
+
+
+@rule("CHK-19", ERROR)
+def build_platform(settings, report):
+    build = report.section(settings, "build", required=False)
+    if build is not None:
+        report.value(
+            build,
+            "build.platform",
+            one_of(BUILD_PLATFORMS),
+            "must be one of " + ", ".join(BUILD_PLATFORMS),
+            required=False,
+        )
 
 
 # environments

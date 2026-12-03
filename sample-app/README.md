@@ -11,7 +11,8 @@ jobs. Both are placeholders: the app has no code yet, so they check the files
 the build packages. The settings must pass the settings checker with
 `--strict`.
 
-The release smoke test (`.github/smoke-test-settings.yml`) covers the whole
+The release smoke test (`.github/smoke-test-settings.yml`) builds for
+`linux/arm64` (settings version 1.2) and covers the whole
 Test stage on hosted runners. Its `test` block has a `setup` (it writes
 `.smoke-setup`, which each suite checks), the same two suites, each writing a
 `.smoke-<suite>.done` file that `collect` gathers, and a `verify` final step
