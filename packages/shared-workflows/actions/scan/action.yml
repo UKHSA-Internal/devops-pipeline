@@ -68,7 +68,7 @@ runs:
         SNYK_TOKEN: ${{ inputs.snyk_token }}
       run: |
         # Identifies the Snyk organisation; not a secret.
-        ORG_ID="<ORG_ID>"
+        ORG_ID="0e4dcd89-fdb1-4d90-a4a4-e044f716cc0f"
 
         mkdir -p scan-results
         # Snyk's exit code is the result, so a non-zero code must not stop this step.
