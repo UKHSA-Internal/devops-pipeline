@@ -17,6 +17,8 @@ DEPLOYMENT_FIELDS = ("name", "category", "account_id", "role_name", "region")
 DEFAULT_HEALTH_ENDPOINT = "/health"
 DEFAULT_TIMEOUT_SECONDS = 60
 DEFAULT_APPROVAL_MODE = "all-approvers"
+DEFAULT_BUILD_PLATFORM = "linux/amd64"
+BUILD_RUNNERS = {"linux/amd64": "ubuntu-latest", "linux/arm64": "ubuntu-24.04-arm"}
 APPROVAL_ENVIRONMENT = "production-approval"
 # GitHub limits environment names to 255 characters.
 MAX_GROUP_LENGTH = 255 - len(APPROVAL_ENVIRONMENT) - 1
@@ -85,6 +87,16 @@ def resolve_test(service: dict) -> dict:
     }
 
 
+def resolve_build(settings: dict) -> dict:
+    """Return the platform the Build stage targets and the runner that builds it."""
+    build = settings.get("build")
+    platform = build.get("platform") if isinstance(build, dict) else None
+    platform = DEFAULT_BUILD_PLATFORM if platform is None else platform
+    if platform not in BUILD_RUNNERS:
+        raise ValueError(f"build.platform {platform!r} is not supported")
+    return {"build_platform": platform, "build_runner": BUILD_RUNNERS[platform]}
+
+
 def test_outputs(plan: dict, service_directory: str) -> dict:
     """Flatten the test plan into the values the workflow jobs read."""
     final = plan["final"]
@@ -118,6 +130,7 @@ def resolve(settings: dict, service_directory: str = ".") -> dict:
     return {
         **test_outputs(resolve_test(settings["service"]), service_directory),
         "language": language,
+        **resolve_build(settings),
         "dev_deployments": by_category["dev"],
         "preprod_deployments": by_category["preprod"],
         "prod_deployments": by_category["prod"],

@@ -9,7 +9,7 @@
 # Validate locally:
 #   python3 packages/settings-checker/checker.py --settings docs/examples/pipeline-settings.yml --strict
 
-version: "1.1" # required (string); CHK-01 warns if missing or not text; CHK-14 (Error) if newer than the pipeline supports; see docs/consumer-guide.md#settings-file-versions
+version: "1.2" # required (string); CHK-01 warns if missing or not text; CHK-14 (Error) if newer than the pipeline supports; see docs/consumer-guide.md#settings-file-versions
 
 service:
   name: "payments-api" # required; CHK-02 warns if empty
@@ -29,6 +29,11 @@ service:
     final: # optional; runs only if every suite passed
       name: coverage # same format as a suite name, and different from every suite; CHK-16 (Error)
       command: ".venv/bin/python -m coverage combine" # single line, non-empty; CHK-17 (Error)
+
+# Optional (settings file version 1.2). CHK-19 (Error) if build.platform is not
+# linux/amd64 or linux/arm64. The default is linux/amd64.
+build:
+  platform: linux/arm64
 
 # Required list; each entry needs every field below. CHK-03 (Error) validates
 # the fields and uniqueness of `name`. CHK-04 (Error) requires at least one

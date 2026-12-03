@@ -25,6 +25,12 @@ outputs:
   language:
     description: Service language, lower-cased, used to set up the Test step's runtime
     value: ${{ steps.resolve.outputs.language }}
+  build_platform:
+    description: Platform the Build stage builds the image for (build.platform, default linux/amd64)
+    value: ${{ steps.resolve.outputs.build_platform }}
+  build_runner:
+    description: Runner label for the Build job, chosen from build_platform
+    value: ${{ steps.resolve.outputs.build_runner }}
   dev_deployments:
     description: JSON list of Development deployments
     value: ${{ steps.resolve.outputs.dev_deployments }}

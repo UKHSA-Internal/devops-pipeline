@@ -145,6 +145,10 @@ This affects `make test-standard-pipeline-local`,
 `make test-pipeline-pinned-python-version` and
 `make test-pipeline-structured-test`. Hosted runs are unaffected.
 
+`.actrc` maps only `ubuntu-latest`, so the `ubuntu-24.04-arm` runner used for
+`build.platform: linux/arm64` isn't available under `act`. The release smoke
+test exercises the arm64 build on GitHub.
+
 ### Pre-gate checks
 
 The pre-gate validates the repository; the sample-app pipeline exercises the

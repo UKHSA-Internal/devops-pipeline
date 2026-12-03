@@ -20,6 +20,9 @@
     "build": "PASSED",
     "deploy": "PASSED"
   },
+  "build": {
+    "platform": "linux/arm64"
+  },
   "test_suites": [
     {
       "name": "unit",

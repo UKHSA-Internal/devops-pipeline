@@ -108,7 +108,8 @@ points at a child commit whose action references are pinned to the source
 commit. Promotion asserts that the canary points at that pinned commit. The
 smoke test passes only if every pipeline stage passes. The settings are
 `unattended` with an exception ID, so the release never waits for a human
-approval.
+approval. They also set `build.platform: linux/arm64`, so the smoke test is the
+run that exercises the arm64 build runner (pull requests never build).
 
 For a manual check, run `smoke-test-pipeline.yml` using `workflow_dispatch`
 in the Actions tab or with `gh workflow run smoke-test-pipeline.yml`. Unlike

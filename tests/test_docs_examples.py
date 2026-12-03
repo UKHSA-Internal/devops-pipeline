@@ -37,6 +37,7 @@ def generated_clean_run_record() -> dict:
         "test_result": "success",
         "scan_result": "success",
         "build_result": "success",
+        "build_platform": "linux/arm64",
         "deploy_dev_result": "success",
         "deploy_preprod_result": "success",
         "deploy_prod_result": "success",

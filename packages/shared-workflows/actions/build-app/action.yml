@@ -8,6 +8,10 @@ inputs:
   commit_sha:
     description: Full commit SHA used as the image tag
     required: true
+  platform:
+    description: Platform to build the image for (linux/amd64 or linux/arm64)
+    required: false
+    default: linux/amd64
 
 outputs:
   image_tag:
@@ -16,6 +20,9 @@ outputs:
   checksum:
     description: SHA-256 checksum of the image tar
     value: ${{ steps.build.outputs.checksum }}
+  platform:
+    description: Platform the image was built for
+    value: ${{ steps.build.outputs.platform }}
 
 runs:
   using: composite
@@ -26,9 +33,17 @@ runs:
       env:
         SERVICE_DIRECTORY: ${{ inputs.service_directory }}
         COMMIT_SHA: ${{ inputs.commit_sha }}
+        PLATFORM: ${{ inputs.platform }}
       run: |
         set -euo pipefail
-        printf '[STEP: BUILD] Building image from %s\n' "$SERVICE_DIRECTORY"
+        printf '[STEP: BUILD] Building image from %s for %s\n' "$SERVICE_DIRECTORY" "$PLATFORM"
+        case "$PLATFORM" in
+          linux/amd64|linux/arm64) ;;
+          *)
+            printf 'ERROR: Unsupported build platform: %s\n' "$PLATFORM" >&2
+            exit 1
+            ;;
+        esac
         if [[ ! -f "$SERVICE_DIRECTORY/Dockerfile" ]]; then
           printf 'ERROR: No Dockerfile found in service directory: %s\n' "$SERVICE_DIRECTORY" >&2
           exit 1
@@ -45,14 +60,14 @@ runs:
         checksum_file="$output_directory/build-image.tar.sha256"
         manifest_file="$output_directory/build-manifest.json"
 
-        docker build --file "$SERVICE_DIRECTORY/Dockerfile" --tag "$image_tag" "$SERVICE_DIRECTORY"
+        docker build --platform "$PLATFORM" --file "$SERVICE_DIRECTORY/Dockerfile" --tag "$image_tag" "$SERVICE_DIRECTORY"
         image_id="$(docker image inspect --format '{{.Id}}' "$image_tag")"
         docker save "$image_tag" --output "$tar_file"
         checksum="$(sha256sum "$tar_file" | awk '{print $1}')"
         printf '%s  %s\n' "$checksum" "$(basename "$tar_file")" > "$checksum_file"
         built_at="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
 
-        python3 - "$manifest_file" "$COMMIT_SHA" "$image_tag" "$image_id" "$checksum" "$built_at" <<'PY'
+        python3 - "$manifest_file" "$COMMIT_SHA" "$image_tag" "$image_id" "$checksum" "$built_at" "$PLATFORM" <<'PY'
         import json
         import sys
         from pathlib import Path
@@ -63,12 +78,14 @@ runs:
             "local_image_id": sys.argv[4],
             "tar_sha256": sys.argv[5],
             "built_at": sys.argv[6],
+            "platform": sys.argv[7],
         }
         Path(sys.argv[1]).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         PY
 
         printf 'image_tag=%s\n' "$image_tag" >> "$GITHUB_OUTPUT"
         printf 'checksum=%s\n' "$checksum" >> "$GITHUB_OUTPUT"
+        printf 'platform=%s\n' "$PLATFORM" >> "$GITHUB_OUTPUT"
 
     - name: Upload Image Build Artifacts
       if: ${{ env.ACT != 'true' }}
@@ -89,6 +106,7 @@ runs:
         BUILD_STATUS: ${{ job.status }}
         IMAGE_TAG: ${{ steps.build.outputs.image_tag }}
         IMAGE_CHECKSUM: ${{ steps.build.outputs.checksum }}
+        IMAGE_PLATFORM: ${{ steps.build.outputs.platform }}
       run: |
         printf '[STEP: BUILD] %s\n' "$BUILD_STATUS"
         {
@@ -96,6 +114,7 @@ runs:
           printf -- '- Status: **%s**\n' "$BUILD_STATUS"
           if [[ -n "$IMAGE_TAG" ]]; then
             printf -- '- Image: `%s`\n' "$IMAGE_TAG"
+            printf -- '- Platform: `%s`\n' "$IMAGE_PLATFORM"
             printf -- '- Tar SHA-256: `%s`\n' "$IMAGE_CHECKSUM"
           fi
         } >> "$GITHUB_STEP_SUMMARY"

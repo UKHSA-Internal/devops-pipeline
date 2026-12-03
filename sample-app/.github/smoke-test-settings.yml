@@ -4,8 +4,10 @@
 # an exception that marks this as a platform test. The service directory is still
 # sample-app, because it is the parent of this .github directory. It uses the
 # structured test settings so the smoke test covers the whole Test stage on hosted
-# runners: setup, parallel suites, collected files and the final step.
-version: "1.1"
+# runners: setup, parallel suites, collected files and the final step. It also
+# builds for linux/arm64, because Build does not run on pull requests and this is
+# the only run that exercises the arm64 runner.
+version: "1.2"
 
 service:
   name: "sample-app"
@@ -22,6 +24,9 @@ service:
     final:
       name: verify
       command: "test -f .smoke-unit.done && test -f .smoke-integration.done"
+
+build:
+  platform: linux/arm64
 
 environments:
   - name: dev-env-1
