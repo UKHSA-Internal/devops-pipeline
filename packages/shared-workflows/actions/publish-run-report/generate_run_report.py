@@ -200,6 +200,7 @@ def create_report(
     approvals: dict | None = None,
     planned: list[dict] | None = None,
     test_suites: list[dict] | None = None,
+    scan_results: list[dict] | None = None,
 ) -> dict[str, object]:
     approvals = approvals or {"approvers": [], "unavailable": False}
     deployment_results = deployment_results or []
@@ -228,6 +229,7 @@ def create_report(
             "deploy": deploy_step_status(environment, deployment_results, blocked),
         },
         "test_suites": test_suites or [],
+        "scan_results": scan_results or [],
         "environments": environment_entries(deployment_results, planned or [], blocked),
         "simulated_stages": simulated_stages(deployment_results),
         "governance": governance_block(environment, approvals),
@@ -291,6 +293,16 @@ def append_summary(report: dict[str, object], summary_path: Path) -> None:
                 summary.write(
                     f"| {suite['name']} | **{suite['result']}** | {counts[0]} | {counts[1]} | {counts[2]} "
                     f"| {counts[3]} | {coverage} |\n"
+                )
+            summary.write("\n")
+        if report["scan_results"]:
+            summary.write("| Scan | Tool | Mode | Result | High | Medium | Low |\n| --- | --- | --- | --- | --- | --- | --- |\n")
+            for scan in report["scan_results"]:
+                counts = ["-" if scan[key] is None else scan[key] for key in ("high", "medium", "low")]
+                tool = " ".join(part for part in (scan["tool"], scan["tool_version"]) if part)
+                summary.write(
+                    f"| {scan['name']} | {tool} | {scan['mode']} | **{scan['result']}** "
+                    f"| {counts[0]} | {counts[1]} | {counts[2]} |\n"
                 )
             summary.write("\n")
         if report["environments"]:
@@ -395,6 +407,7 @@ def main() -> None:
         collect_approvals(normalized_environment),
         planned_deployments,
         test_suites=test_suites,
+        scan_results=json.loads(os.environ.get("SCAN_RESULTS") or "[]"),
     )
     output_path = Path(os.environ["REPORT_PATH"])
     output_path.parent.mkdir(parents=True, exist_ok=True)

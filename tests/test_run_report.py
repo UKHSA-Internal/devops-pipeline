@@ -300,6 +300,25 @@ class TestSuitesTests(unittest.TestCase):
     def test_report_without_test_suites_has_an_empty_list(self):
         self.assertEqual(REPORT.create_report(report_inputs(), END_TIME)["test_suites"], [])
 
+    def test_scan_results_are_recorded_and_default_to_an_empty_list(self):
+        entry = {
+            "name": "code", "tool": "snyk-code", "tool_version": "1.1299.0", "mode": "advisory",
+            "result": "PASSED", "high": 1, "medium": 2, "low": 3, "would_block": True,
+        }
+
+        self.assertEqual(REPORT.create_report(report_inputs(), END_TIME, scan_results=[entry])["scan_results"], [entry])
+        self.assertEqual(REPORT.create_report(report_inputs(), END_TIME)["scan_results"], [])
+
+    def test_summary_lists_scan_results(self):
+        entry = {
+            "name": "code", "tool": "snyk-code", "tool_version": "1.1299.0", "mode": "advisory",
+            "result": "PASSED", "high": 1, "medium": None, "low": 3, "would_block": True,
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            summary = Path(directory) / "summary.md"
+            REPORT.append_summary(REPORT.create_report(report_inputs(), END_TIME, scan_results=[entry]), summary)
+            self.assertIn("| code | snyk-code 1.1299.0 | advisory | **PASSED** | 1 | - | 3 |", summary.read_text(encoding="utf-8"))
+
 
 class RunRecordFileTests(unittest.TestCase):
     TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
@@ -345,7 +364,16 @@ class RunRecordFileTests(unittest.TestCase):
 
         self.assertEqual(
             set(record),
-            {"context", "timestamps", "steps", "test_suites", "environments", "simulated_stages", "governance"},
+            {
+                "context",
+                "timestamps",
+                "steps",
+                "test_suites",
+                "scan_results",
+                "environments",
+                "simulated_stages",
+                "governance",
+            },
         )
         self.assertEqual(
             set(record["context"]),

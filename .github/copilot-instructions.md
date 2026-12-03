@@ -23,7 +23,8 @@ disagree, the specification wins.
 ### Consumers
 
 - A service's whole interface is one caller workflow and one settings file.
-  `settings_path` is the only input, and consumers pass no secrets.
+  `settings_path` is the only input, and callers add `secrets: inherit`; the
+  pipeline uses only `SNYK_TOKEN` (ADR 0009).
 - The caller's tag is the only version selector. Settings files carry no
   pipeline version.
 - Consumers use the floating major tag (`@v1`), and may pin an exact version.

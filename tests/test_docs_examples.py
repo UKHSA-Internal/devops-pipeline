@@ -63,7 +63,22 @@ def generated_clean_run_record() -> dict:
         {"name": "integration", "result": "PASSED", "tests": 34, "failures": 0, "errors": 0, "duration_seconds": 96.5, "coverage_percent": None},
         {"name": "report", "result": "PASSED", "tests": None, "failures": None, "errors": None, "duration_seconds": 8.4, "coverage_percent": 87.5},
     ]
-    return REPORT.create_report(environment, "2026-11-12T09:13:00Z", deployment_results, test_suites=test_suites)
+    scan_results = [
+        {
+            "name": "code",
+            "tool": "snyk-code",
+            "tool_version": "1.1299.0",
+            "mode": "advisory",
+            "result": "PASSED",
+            "high": 0,
+            "medium": 2,
+            "low": 5,
+            "would_block": True,
+        }
+    ]
+    return REPORT.create_report(
+        environment, "2026-11-12T09:13:00Z", deployment_results, test_suites=test_suites, scan_results=scan_results
+    )
 
 
 def assert_same_structure(actual, expected, path="$"):

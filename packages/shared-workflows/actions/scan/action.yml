@@ -1,11 +1,90 @@
 name: Scan Step
-description: Placeholder scan step for the standard pipeline
+description: Scans the source code for security issues with Snyk Code (ADR 0009)
+
+inputs:
+  snyk_token:
+    description: "Snyk API token. The caller supplies it with 'secrets: inherit'."
+    required: false
+    default: ''
+  mode:
+    description: "advisory records findings without failing the stage; blocking fails the stage when Snyk Code finds issues"
+    required: true
+
+outputs:
+  result:
+    description: PASSED, FAILED or SKIPPED
+    value: ${{ steps.record.outputs.result }}
+  high:
+    description: Number of High findings
+    value: ${{ steps.record.outputs.high }}
+  medium:
+    description: Number of Medium findings
+    value: ${{ steps.record.outputs.medium }}
+  low:
+    description: Number of Low findings
+    value: ${{ steps.record.outputs.low }}
+  would_block:
+    description: 'true when blocking mode would fail the stage'
+    value: ${{ steps.record.outputs.would_block }}
+  scan_results:
+    description: JSON list of the scan results for the run record
+    value: ${{ steps.record.outputs.scan_results }}
 
 runs:
   using: composite
   steps:
-    - name: Run Scan Placeholder
+    - name: Skip Scan Under act
+      if: ${{ env.ACT == 'true' }}
       shell: bash
       run: |
-        printf '[STEP: SCAN] Scan step is not yet implemented.\n'
-        printf '## Scan\n\nScan step is not yet implemented.\n' >> "$GITHUB_STEP_SUMMARY"
+        printf '::notice title=Scan::Snyk Code is skipped under act.\n'
+        printf '[STEP: SCAN] Skipped under act.\n'
+        printf '## Scan\n\nSnyk Code is skipped under act.\n' >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Check Snyk Token
+      if: ${{ env.ACT != 'true' }}
+      shell: bash
+      env:
+        SNYK_TOKEN: ${{ inputs.snyk_token }}
+      run: |
+        if [[ -z "${SNYK_TOKEN}" ]]; then
+          printf '::error title=Scan::SNYK_TOKEN is empty, so Scan cannot run. Add "secrets: inherit" to the caller workflow.\n'
+          exit 1
+        fi
+
+    - name: Set Up Snyk CLI
+      id: setup
+      if: ${{ env.ACT != 'true' }}
+      uses: snyk/actions/setup@9adf32b1121593767fc3c057af55b55db032dc04 # v1.0.0
+      # The SHA pins the action, not the CLI, so the CLI version is pinned here too.
+      with:
+        snyk-version: v1.1309.0
+
+    - name: Run Snyk Code
+      id: snyk
+      if: ${{ env.ACT != 'true' }}
+      shell: bash
+      env:
+        SNYK_TOKEN: ${{ inputs.snyk_token }}
+        # The EU region (app.eu.snyk.io). Not a secret.
+        SNYK_API: https://api.eu.snyk.io
+      run: |
+        # Identifies the Snyk organisation; not a secret.
+        ORG_ID="0e4dcd89-fdb1-4d90-a4a4-e044f716cc0f"
+
+        mkdir -p scan-results
+        # Snyk's exit code is the result, so a non-zero code must not stop this step.
+        exit_code=0
+        snyk code test --org="${ORG_ID}" --sarif-file-output=scan-results/snyk-code.sarif || exit_code=$?
+        printf 'exit_code=%s\n' "${exit_code}" >> "$GITHUB_OUTPUT"
+
+    - name: Record Scan Result
+      id: record
+      if: ${{ env.ACT != 'true' }}
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        SNYK_EXIT_CODE: ${{ steps.snyk.outputs.exit_code }}
+        TOOL_VERSION: ${{ steps.setup.outputs.version }}
+        SARIF_FILE: scan-results/snyk-code.sarif
+      run: python3 "${{ github.action_path }}/scan_results.py"
