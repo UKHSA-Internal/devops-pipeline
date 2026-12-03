@@ -266,14 +266,22 @@ jobs:
     permissions:
       contents: read
     outputs:
-      scan_results: ${{ steps.scan.outputs.scan_results }}
+      secrets_results: ${{ steps.secrets.outputs.scan_results }}
+      code_results: ${{ steps.scan.outputs.scan_results }}
     steps:
       - name: Checkout Caller Repo
         uses: actions/checkout@v7
         if: ${{ env.ACT != 'true' }}
+        with:
+          fetch-depth: 0
+
+      - name: Execute Secrets Scan Step
+        id: secrets
+        uses: ./packages/shared-workflows/actions/scan-secrets
 
       - name: Execute Scan Step
         id: scan
+        if: ${{ !cancelled() }}
         uses: ./packages/shared-workflows/actions/scan
         with:
           snyk_token: ${{ secrets.SNYK_TOKEN }}
@@ -646,7 +654,8 @@ jobs:
           check_result: ${{ needs.check.result }}
           test_result: ${{ needs.test.result }}
           scan_result: ${{ needs.scan.result }}
-          scan_results: ${{ needs.scan.outputs.scan_results }}
+          secrets_results: ${{ needs.scan.outputs.secrets_results }}
+          code_results: ${{ needs.scan.outputs.code_results }}
           build_result: ${{ needs.build.result }}
           deploy_dev_result: ${{ needs.deploy-dev.result }}
           deploy_preprod_result: ${{ needs.deploy-preprod.result }}

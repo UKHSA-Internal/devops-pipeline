@@ -11,8 +11,12 @@ inputs:
   scan_result:
     description: Scan job result
     required: true
-  scan_results:
-    description: JSON list of the scan results from the Scan job, or empty when it produced none
+  secrets_results:
+    description: JSON list with the secrets scan result from the Scan job, or empty when it produced none
+    required: false
+    default: ''
+  code_results:
+    description: JSON list with the code scan result from the Scan job, or empty when it produced none
     required: false
     default: ''
   build_result:
@@ -132,7 +136,8 @@ runs:
         CHECK_RESULT: ${{ inputs.check_result }}
         TEST_RESULT: ${{ inputs.test_result }}
         SCAN_RESULT: ${{ inputs.scan_result }}
-        SCAN_RESULTS: ${{ inputs.scan_results }}
+        SECRETS_RESULTS: ${{ inputs.secrets_results }}
+        CODE_RESULTS: ${{ inputs.code_results }}
         BUILD_RESULT: ${{ inputs.build_result }}
         DEPLOY_DEV_RESULT: ${{ inputs.deploy_dev_result }}
         DEPLOY_PREPROD_RESULT: ${{ inputs.deploy_preprod_result }}

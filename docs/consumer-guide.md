@@ -41,7 +41,36 @@ it.
 
 ## Scan
 
-The Scan stage runs Snyk Code over the repository's source. It runs in
+The Scan stage runs two scans, a secrets scan and a code scan. Each adds an
+entry to the run record's `scan_results`, secrets first.
+
+### Secrets scan (blocking)
+
+Gitleaks looks for secrets in the changed lines. It blocks: any finding fails
+the stage, because a leaked secret needs no severity judgement. Every finding
+counts as `high`. It scans:
+
+- pull requests: the commits from the base to the head of the pull request;
+- pushes: the commits the push adds. A new branch scans only the pushed commit;
+- anything else (such as a manual run): only the current commit.
+
+Gitleaks runs with its default rules and redacts every secret. The job summary
+shows only the file, line, commit and rule ID of each finding (the first 20,
+then a count of the rest), never the secret. The report is neither uploaded nor
+printed. A scan that cannot run, or whose report cannot be read, fails the
+stage.
+
+False positive: add a `gitleaks:allow` comment on the line, list the finding's
+fingerprint in `.gitleaksignore`, or configure rules in `.gitleaks.toml`.
+Gitleaks reads all three from the repository by default. Review them like any
+code; we recommend CODEOWNERS for `.gitleaks.toml` and `.gitleaksignore`.
+
+A real leak must be **rotated**. Removing the commit does not make the secret
+safe, because it has already been exposed.
+
+### Code scan (advisory)
+
+The code scan runs Snyk Code over the repository's source. It runs in
 advisory mode: the run record's `scan_results` lists the findings by severity
 (`high`, `medium`, `low`; Snyk Code has no Critical), and findings never stop
 a run. A scan that cannot run fails the stage; it is never counted as a pass.
@@ -194,8 +223,8 @@ for the complete contract and options.
 
 The Check stage validates settings, then the pipeline sets up the service's
 language runtime and runs the configured tests (`test_command`, or the suites
-of a `test` block) and the Scan stage, which runs Snyk Code in advisory mode
-(see [Scan](#scan)).
+of a `test` block) and the Scan stage, which scans for secrets (blocking) and runs Snyk Code
+in advisory mode (see [Scan](#scan)).
 Pushes additionally build, deploy and verify the service; pull requests stop
 after Scan, so they never build an image or deploy. It records a run report
 and passes the full-commit-SHA image tag to each deployment. Deployments
@@ -399,7 +428,7 @@ When approval stops Production:
   does not guess why.
 
 `simulated_stages` lists stages that are placeholders. See the
-[README](../README.md#simulated-stages). `scan_results` has one entry per scan
+[README](../README.md#simulated-stages). `scan_results` has one entry per scan, secrets first
 (`name`, `tool`, `tool_version`, `mode`, `result`, `high`, `medium`, `low`,
 `would_block`); it is empty when the Scan stage did not produce a result.
 
@@ -429,6 +458,7 @@ The text in angle brackets varies.
 | `<environment> was approved more than 24 hours after the gate opened (<time>). Start a new run, or use 'Re-run all jobs'. 'Re-run failed jobs' reuses the original gate time and expires again.` (title "Approval expired") | Approval check | Start a new run, or use "Re-run all jobs". Do not use "Re-run failed jobs". |
 | `Invalid gate open time '<value>'; failing closed.` | Approval check | Start a new run. If it repeats, report it to the platform team. |
 | `Approval details are unavailable (<reason>). Grant 'actions: read' to the caller workflow.` | Report (warning) | Add `actions: read` to the caller. The run record shows `approvals_unavailable: true` until you do. |
+| `Gitleaks found N potential secrets in the changed lines. Rotate any real secret...` | Scan | Open the job summary for the file, line, commit and rule of each finding. Rotate any real secret: removing the commit does not make it safe. For a false positive, use `gitleaks:allow`, `.gitleaksignore` or `.gitleaks.toml` (see [Scan](#scan)). |
 | `SNYK_TOKEN is empty, so Scan cannot run. Add "secrets: inherit" to the caller workflow.` | Scan | Add `secrets: inherit` to the caller job that calls the pipeline. Pull requests from forks never receive secrets, so Scan fails on them. Dependabot pull requests need the token as a Dependabot organisation secret. |
 
 For local development and limitations of the sample pipeline, see
