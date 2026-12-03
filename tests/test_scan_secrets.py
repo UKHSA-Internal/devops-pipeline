@@ -183,24 +183,50 @@ class ActionTests(unittest.TestCase):
 
 class ScanJobTests(unittest.TestCase):
     jobs = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "standard-pipeline.yml").read_text(encoding="utf-8"))["jobs"]
+    CONDITION = "${{ !cancelled() && needs.test.result == 'success' }}"
 
-    def test_scan_job_runs_secrets_then_snyk_and_exposes_both_results(self):
+    def test_tool_jobs_run_in_parallel_after_test(self):
+        for name, title, action in (
+            ("scan-secrets", "Scan (secrets)", "scan-secrets"),
+            ("scan-code", "Scan (code)", "scan"),
+        ):
+            with self.subTest(job=name):
+                job = self.jobs[name]
+                self.assertEqual(job["name"], title)
+                self.assertEqual(job["needs"], "test")
+                self.assertEqual(job["if"], self.CONDITION)
+                self.assertEqual(job["permissions"], {"contents": "read"})
+                self.assertEqual(job["steps"][-1]["uses"], f"./packages/shared-workflows/actions/{action}")
+
+    def test_only_the_secrets_job_fetches_full_history(self):
+        self.assertEqual(self.jobs["scan-secrets"]["steps"][0]["with"]["fetch-depth"], 0)
+        self.assertNotIn("with", self.jobs["scan-code"]["steps"][0])
+
+    def test_tool_jobs_expose_their_results(self):
+        self.assertEqual(
+            self.jobs["scan-secrets"]["outputs"], {"secrets_results": "${{ steps.secrets.outputs.scan_results }}"}
+        )
+        self.assertEqual(self.jobs["scan-code"]["outputs"], {"code_results": "${{ steps.scan.outputs.scan_results }}"})
+
+    def test_scan_summary_job_keeps_the_check_name_and_runs_after_tool_failures(self):
         job = self.jobs["scan"]
-        steps = [step.get("uses", "").rsplit("/", 1)[-1] for step in job["steps"]]
 
-        self.assertEqual(steps, ["checkout@v7", "scan-secrets", "scan"])
-        self.assertEqual(job["steps"][0]["with"]["fetch-depth"], 0)
-        self.assertEqual(job["steps"][2]["if"], "${{ !cancelled() }}")
-        self.assertEqual(job["permissions"], {"contents": "read"})
-        self.assertEqual(set(job["outputs"]), {"secrets_results", "code_results"})
+        self.assertEqual(job["name"], "Scan")
+        self.assertEqual(job["needs"], ["test", "scan-secrets", "scan-code"])
+        self.assertEqual(job["if"], self.CONDITION)
+        self.assertEqual(job["permissions"], {})
+        self.assertNotIn("outputs", job)
+        self.assertTrue(all("uses" not in step for step in job["steps"]))
+        self.assertEqual(self.jobs["build"]["needs"], ["check", "scan"])
 
     def test_report_receives_both_results_separately(self):
-        inputs = next(
-            step["with"] for step in self.jobs["publish-report"]["steps"] if "secrets_results" in step.get("with", {})
-        )
+        job = self.jobs["publish-report"]
+        inputs = next(step["with"] for step in job["steps"] if "secrets_results" in step.get("with", {}))
 
-        self.assertEqual(inputs["secrets_results"], "${{ needs.scan.outputs.secrets_results }}")
-        self.assertEqual(inputs["code_results"], "${{ needs.scan.outputs.code_results }}")
+        self.assertLessEqual({"scan", "scan-secrets", "scan-code"}, set(job["needs"]))
+        self.assertEqual(inputs["scan_result"], "${{ needs.scan.result }}")
+        self.assertEqual(inputs["secrets_results"], "${{ needs.scan-secrets.outputs.secrets_results }}")
+        self.assertEqual(inputs["code_results"], "${{ needs.scan-code.outputs.code_results }}")
 
 
 if __name__ == "__main__":

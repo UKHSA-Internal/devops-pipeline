@@ -44,6 +44,9 @@ it.
 The Scan stage runs two scans, a secrets scan and a code scan. Each adds an
 entry to the run record's `scan_results`, secrets first.
 
+The stage shows as "Scan (secrets)" and "Scan (code)", which run in parallel,
+with "Scan" as the overall result. Branch protection should require "Scan".
+
 ### Secrets scan (blocking)
 
 Gitleaks looks for secrets in the changed lines. It blocks: any finding fails

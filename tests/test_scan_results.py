@@ -150,7 +150,7 @@ class SecretHandlingTests(unittest.TestCase):
 
         for name, job in jobs.items():
             with self.subTest(job=name):
-                self.assertEqual("SNYK_TOKEN" in yaml.safe_dump(job), name == "scan")
+                self.assertEqual("SNYK_TOKEN" in yaml.safe_dump(job), name == "scan-code")
         self.assertEqual(text.count("secrets.SNYK_TOKEN"), 1)
         self.assertEqual(list(yaml.safe_load(text)[True]["workflow_call"]["secrets"]), ["SNYK_TOKEN"])
 
