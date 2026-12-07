@@ -116,6 +116,17 @@ Each component releases automatically when its version file changes on `main`:
 
 Only change a version file when you intend to release.
 
+- **Release pull requests:** a version bump goes in a pull request of its own
+  that changes only version files, for example
+  `chore(workflows): release 1.6.0 (DP-123)`. Merging a feature leaves it on
+  `main` until a release pull request ships it, so you choose when consumers
+  on a floating tag such as `@v1` receive it.
+- **Pre-gate:** the version-bump gate fails a pull request that bumps a version
+  and changes anything else. In `packages/settings-checker/pyproject.toml`
+  only a change to the `version` line counts as a bump.
+- **Feature documentation:** don't name the release that will ship a change.
+  Say "the release that adds …" instead, because the version is chosen later.
+
 ## AI assistants
 
 - Shared instructions for AI assistants live in `.github/copilot-instructions.md`.
