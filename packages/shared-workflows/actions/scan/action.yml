@@ -41,20 +41,24 @@ runs:
         printf '[STEP: SCAN] Skipped under act.\n'
         printf '## Scan\n\nSnyk Code is skipped under act.\n' >> "$GITHUB_STEP_SUMMARY"
 
+    # A missing token skips the scan with a warning rather than failing, so a release within
+    # a major version works for callers that have changed nothing (ADR 0009).
     - name: Check Snyk Token
+      id: token
       if: ${{ env.ACT != 'true' }}
       shell: bash
       env:
         SNYK_TOKEN: ${{ inputs.snyk_token }}
       run: |
-        if [[ -z "${SNYK_TOKEN}" ]]; then
-          printf '::error title=Scan::SNYK_TOKEN is empty, so Scan cannot run. Add "secrets: inherit" to the caller workflow.\n'
-          exit 1
+        if [[ -n "${SNYK_TOKEN}" ]]; then
+          printf 'present=true\n' >> "$GITHUB_OUTPUT"
+        else
+          printf 'present=false\n' >> "$GITHUB_OUTPUT"
         fi
 
     - name: Set Up Snyk CLI
       id: setup
-      if: ${{ env.ACT != 'true' }}
+      if: ${{ env.ACT != 'true' && steps.token.outputs.present == 'true' }}
       uses: snyk/actions/setup@9adf32b1121593767fc3c057af55b55db032dc04 # v1.0.0
       # The SHA pins the action, not the CLI, so the CLI version is pinned here too.
       with:
@@ -62,7 +66,7 @@ runs:
 
     - name: Run Snyk Code
       id: snyk
-      if: ${{ env.ACT != 'true' }}
+      if: ${{ env.ACT != 'true' && steps.token.outputs.present == 'true' }}
       shell: bash
       env:
         SNYK_TOKEN: ${{ inputs.snyk_token }}
@@ -84,6 +88,7 @@ runs:
       shell: bash
       env:
         MODE: ${{ inputs.mode }}
+        TOKEN_PRESENT: ${{ steps.token.outputs.present }}
         SNYK_EXIT_CODE: ${{ steps.snyk.outputs.exit_code }}
         TOOL_VERSION: ${{ steps.setup.outputs.version }}
         SARIF_FILE: scan-results/snyk-code.sarif

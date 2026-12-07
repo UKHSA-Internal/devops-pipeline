@@ -22,9 +22,13 @@ Scan runs two pipeline-owned scans:
 - Secrets block because they need no severity judgement.
 - Code findings are recorded in the run record, by severity, but do not block
   until thresholds are set.
-- A scan that fails to run fails the stage; it never counts as a pass.
+- A scan that fails to run fails the stage; it never counts as a pass
+  (except a missing SNYK_TOKEN before the next major version; see below).
 - `SNYK_TOKEN` is a GitHub organisation secret owned by Platform. Callers add
   `secrets: inherit`; consumers hold no secrets themselves.
+- Until the next major version, a missing `SNYK_TOKEN` skips the code scan
+  with a warning and records SKIPPED; from the next major version it fails the
+  stage.
 - SonarQube, Dependabot and CodeQL stay outside the pipeline.
 
 ## Later stages
@@ -48,6 +52,8 @@ Scan runs two pipeline-owned scans:
 - **Block code findings from day one:** no agreed threshold or waiver route.
 
 ## Consequences
+- A release within a major version must work for callers that have changed
+  nothing, so the token check cannot fail the stage in v1.
 - Every service gets enforced secret scanning and visible code findings.
 - The pipeline does not scan dependencies until stage 3; Dependabot alerts
   remain the control.

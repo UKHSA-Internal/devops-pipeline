@@ -24,11 +24,11 @@ for OIDC and the optional `settings_path` input.
 The [app-template caller](../packages/app-template/.github/workflows/pipeline.yml)
 uses the same `uses:` reference. The workflow reference must be literal.
 
-### Required: `secrets: inherit` (pipeline release 1.5.0)
+### Recommended: `secrets: inherit`
 
-Every caller must add `secrets: inherit` to the job that calls the pipeline.
-This is a required change for existing callers: without it the Scan stage
-fails, and so does the run.
+Callers should add `secrets: inherit` to the job that calls the pipeline.
+Without it the code scan is skipped with a warning, and the run still passes;
+with it the code scan runs. It becomes required in the next major version.
 
 Why: the Scan stage runs Snyk Code, which needs `SNYK_TOKEN`. Platform owns
 that token as a GitHub organisation secret ([ADR 0009](adr/0009-scan-stage-mvp.md)),
@@ -39,16 +39,22 @@ the caller's secrets, but the pipeline uses only `SNYK_TOKEN`, in the Scan
 stage only. No other stage reads it, and the pipeline does not print or store
 it.
 
+If a release causes problems, pin an exact release tag (for example
+`@v1.4.0`) as a temporary fallback, and tell Platform. Don't disable the
+pipeline.
+
 ## Scan
 
 The Scan stage runs Snyk Code over the repository's source. It runs in
 advisory mode: the run record's `scan_results` lists the findings by severity
 (`high`, `medium`, `low`; Snyk Code has no Critical), and findings never stop
-a run. A scan that cannot run fails the stage; it is never counted as a pass.
+a run. If `SNYK_TOKEN` is not available, the code scan is skipped with a
+warning and recorded as SKIPPED with no counts; the stage passes. A scan that
+starts and then cannot run fails the stage; it is never counted as a pass.
 `would_block` shows whether blocking mode would have failed the run. The
 Scan stage is skipped under `act`. Dependabot pull requests get the token
 through the Dependabot organisation secret; pull requests from forks get no
-secrets, so Scan fails there.
+secrets, so the code scan is skipped there.
 
 ## Configure the service
 
@@ -429,7 +435,7 @@ The text in angle brackets varies.
 | `<environment> was approved more than 24 hours after the gate opened (<time>). Start a new run, or use 'Re-run all jobs'. 'Re-run failed jobs' reuses the original gate time and expires again.` (title "Approval expired") | Approval check | Start a new run, or use "Re-run all jobs". Do not use "Re-run failed jobs". |
 | `Invalid gate open time '<value>'; failing closed.` | Approval check | Start a new run. If it repeats, report it to the platform team. |
 | `Approval details are unavailable (<reason>). Grant 'actions: read' to the caller workflow.` | Report (warning) | Add `actions: read` to the caller. The run record shows `approvals_unavailable: true` until you do. |
-| `SNYK_TOKEN is empty, so Scan cannot run. Add "secrets: inherit" to the caller workflow.` | Scan | Add `secrets: inherit` to the caller job that calls the pipeline. Pull requests from forks never receive secrets, so Scan fails on them. Dependabot pull requests need the token as a Dependabot organisation secret. |
+| Warning: `Snyk Code did not run: SNYK_TOKEN is not available to this workflow.` | Scan | The code scan was skipped and the stage passed. Add `secrets: inherit` to the caller job that calls the pipeline, and check that the `SNYK_TOKEN` organisation secret is shared with the repository. Dependabot pull requests need it as a Dependabot secret too. Pull requests from forks never receive secrets. The code scan will be required in the next major version. |
 
 For local development and limitations of the sample pipeline, see
 [local development](local-development.md).
