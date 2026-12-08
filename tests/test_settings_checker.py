@@ -449,7 +449,7 @@ class RuleTests(unittest.TestCase):
 
         rules_before = list(RULES.RULES)
         RULES.RULES[:] = [rule for rule in rules_before if rule.id == "CHK-02"]
-        RULES.rule("CHK-99", RULES.WARNING)(needs_service)
+        RULES.rule("CHK-99", RULES.WARNING, "A test rule.", "A test reason.")(needs_service)
         try:
             problems = RULES.check(settings(delete_path(["service"])))
         finally:

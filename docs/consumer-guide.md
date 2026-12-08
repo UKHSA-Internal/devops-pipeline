@@ -2,6 +2,7 @@
 
 This guide is for service teams adopting the pipeline. For the settings
 contract, rules and checker options, see the
+[settings rules](settings-rules.md) and the
 [settings checker reference](../packages/settings-checker/README.md).
 
 ## Prerequisites
@@ -205,7 +206,7 @@ step's own files are reported, not the ones it downloaded from the suites. With
 neither file, the step shows its result and its duration.
 
 Every command is a single line. The checker rules are CHK-14 to CHK-18 in the
-[checker reference](../packages/settings-checker/README.md). See the
+[settings rules](settings-rules.md). See the
 [tested example](examples/pipeline-settings.yml) and the
 [decision record](adr/0007-structured-test-settings.md).
 

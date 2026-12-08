@@ -3,7 +3,7 @@
 # A complete, valid settings file showing every field the settings checker
 # understands. Values are realistic dummy data, not placeholders, so this
 # file stays valid under `--strict` as rules tighten. See
-# packages/settings-checker/README.md for the full rule reference and
+# docs/settings-rules.md for the full rule reference and
 # packages/settings-checker/rules.py for the rule implementations.
 #
 # Validate locally:

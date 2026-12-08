@@ -94,15 +94,17 @@ FIELD_VERSIONS = {field: version for version, fields in SETTINGS_VERSIONS.items(
 class Rule(NamedTuple):
     id: str
     severity: str
+    summary: str
+    why: str
     check: Callable
 
 
 RULES = []
 
 
-def rule(rule_id: str, severity: str):
+def rule(rule_id: str, severity: str, summary: str, why: str):
     def register(check):
-        RULES.append(Rule(rule_id, severity, check))
+        RULES.append(Rule(rule_id, severity, summary, why, check))
         return check
 
     return register
@@ -264,12 +266,26 @@ def check(settings: dict) -> list:
 # version
 
 
-@rule("CHK-01", WARNING)
+@rule(
+    "CHK-01",
+    WARNING,
+    summary="`version` is present and a string.",
+    why="The version tells the checker which fields the file may use.",
+)
 def version(settings, report):
     report.value(settings, "version", lambda value: isinstance(value, str), 'must be text in quotes, for example "1.0"')
 
 
-@rule("CHK-14", ERROR)
+@rule(
+    "CHK-14",
+    ERROR,
+    summary=(
+        "`version` is not newer than this pipeline release supports (see Settings file versions in the consumer guide), "
+        "and no field from a newer version than the file's `version` is used. Versions are compared as numbers by part, "
+        "so 1.10 is newer than 1.9. Applies to every settings file; CHK-01 still only warns when `version` isn't text."
+    ),
+    why="A file written for a newer pipeline would otherwise be checked and run with rules that cannot apply to it.",
+)
 def supported_version(settings, report):
     value = settings.get("version")
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
@@ -316,7 +332,12 @@ def _fields_newer_than(value, version: tuple, path: str = "", field: str = "", s
 # service
 
 
-@rule("CHK-02", WARNING)
+@rule(
+    "CHK-02",
+    WARNING,
+    summary="`service.name`, `owner_team` and `language` are present.",
+    why="Reports and run records need to say which service and team a run belongs to.",
+)
 def service_details(settings, report):
     service = report.section(settings, "service")
     if service is not None:
@@ -324,7 +345,12 @@ def service_details(settings, report):
             report.value(service, f"service.{key}", is_text, "must not be empty")
 
 
-@rule("CHK-11", ERROR)
+@rule(
+    "CHK-11",
+    ERROR,
+    summary="`service.test_command`, when set, is a non-empty, single-line string.",
+    why="The Test stage runs the command as one line, so an empty or multi-line value cannot run as intended.",
+)
 def test_command(settings, report):
     service = report.section(settings, "service")
     if service is not None:
@@ -334,7 +360,12 @@ def test_command(settings, report):
         )
 
 
-@rule("CHK-15", ERROR)
+@rule(
+    "CHK-15",
+    ERROR,
+    summary="Exactly one of `service.test` and `service.test_command` is set.",
+    why="Two ways to test would leave it unclear which one the Test stage runs.",
+)
 def one_way_to_test(settings, report):
     service = settings.get("service")
     if not isinstance(service, dict):
@@ -362,7 +393,15 @@ def _suite_names(test) -> set:
 NAME_MESSAGE = "must be 1 to 32 lowercase letters, digits and hyphens"
 
 
-@rule("CHK-16", ERROR)
+@rule(
+    "CHK-16",
+    ERROR,
+    summary=(
+        "When `service.test` is set: 1 to 15 `suites`; each suite `name` is 1 to 32 lowercase letters, digits and hyphens, "
+        "and unique; `final.name` has the same format and differs from every suite name."
+    ),
+    why="Suite names become job and artifact names, so they must be valid, unique and bounded.",
+)
 def test_suites(settings, report):
     service = settings.get("service")
     if not isinstance(service, dict) or "test" not in service:
@@ -389,7 +428,15 @@ def test_suites(settings, report):
             report.problem("service.test.final.name", "must differ from every suite name")
 
 
-@rule("CHK-17", ERROR)
+@rule(
+    "CHK-17",
+    ERROR,
+    summary=(
+        "When `service.test` is set: `setup` (if set), every suite `command` and `final.command` are single, "
+        "non-empty lines."
+    ),
+    why="Each command runs as one line, so an empty or multi-line value cannot run as intended.",
+)
 def test_commands(settings, report):
     test = _test_block(settings)
     if test is None:
@@ -416,7 +463,12 @@ def _path_list(report, parent, field, valid, message, required):
     )
 
 
-@rule("CHK-18", ERROR)
+@rule(
+    "CHK-18",
+    ERROR,
+    summary="When `service.test` is set: `collect` holds relative paths inside the repository, with no `..`.",
+    why="Collected files must come from the checked-out repository, never from elsewhere on the runner.",
+)
 def test_paths(settings, report):
     test = _test_block(settings)
     if test is None:
@@ -428,7 +480,15 @@ def test_paths(settings, report):
 # build
 
 
-@rule("CHK-19", ERROR)
+@rule(
+    "CHK-19",
+    ERROR,
+    summary=(
+        "`build.platform`, if set, is `linux/amd64` or `linux/arm64`. Both `build` and `build.platform` are optional "
+        "(settings file version 1.2); the default is `linux/amd64`."
+    ),
+    why="Build runs on a native runner for each supported platform, so any other value has nowhere to run.",
+)
 def build_platform(settings, report):
     build = report.section(settings, "build", required=False)
     if build is not None:
@@ -444,7 +504,16 @@ def build_platform(settings, report):
 # environments
 
 
-@rule("CHK-03", ERROR)
+@rule(
+    "CHK-03",
+    ERROR,
+    summary=(
+        "Each environment has `name`, `category`, `account_id`, `role_name` and `region`, and `category` is valid. "
+        "Names must be unique and contain only letters, numbers, `.`, `_` and `-`. "
+        "`account_id` must be a 12-digit string, not all zeros."
+    ),
+    why="Deployments target environments by these fields, and names are used in GitHub environment names.",
+)
 def environment_fields(settings, report):
     names = set()
     for field, environment in report.entries(settings, "environments"):
@@ -471,7 +540,12 @@ def environment_fields(settings, report):
             names.add(name)
 
 
-@rule("CHK-04", ERROR)
+@rule(
+    "CHK-04",
+    ERROR,
+    summary="Every category (Development, Pre-production, Production) has at least one environment.",
+    why="Every release passes through all three categories, so each needs somewhere to deploy.",
+)
 def every_category_mapped(settings, report):
     environments = settings.get("environments")
     entries = environments if isinstance(environments, list) else []
@@ -485,7 +559,12 @@ def every_category_mapped(settings, report):
 
 
 # The owner team stands in for the platform approver configuration until that exists.
-@rule("CHK-05", ERROR)
+@rule(
+    "CHK-05",
+    ERROR,
+    summary="`governance.approvers` is a non-empty list that includes `service.owner_team` (ignoring case).",
+    why="A production release needs approvers, and the owning team must always be one of them.",
+)
 def approvers(settings, report):
     governance = report.section(settings, "governance")
     if governance is not None:
@@ -501,7 +580,12 @@ def approvers(settings, report):
                 report.problem("governance.approvers", f"must include service.owner_team ('{owner_team}')")
 
 
-@rule("CHK-06", WARNING)
+@rule(
+    "CHK-06",
+    WARNING,
+    summary="`governance.retention_days` is an integer greater than zero.",
+    why="Retention sets how long run records are kept, and zero or a non-number has no meaning.",
+)
 def retention_days(settings, report):
     governance = report.section(settings, "governance")
     if governance is not None:
@@ -514,7 +598,15 @@ def retention_days(settings, report):
 
 
 # Both fields are optional; when missing, the defaults apply.
-@rule("CHK-07", ERROR)
+@rule(
+    "CHK-07",
+    ERROR,
+    summary=(
+        "`verification.health_endpoint`, if set, is a URL path starting with `/`; `verification.timeout_seconds`, "
+        "if set, is an integer greater than zero. Both are optional; when missing, the defaults apply."
+    ),
+    why="Verify calls this path with this timeout, so a malformed value would make every check fail.",
+)
 def health_check(settings, report):
     verification = report.section(settings, "verification", required=False)
     if verification is None:
@@ -535,14 +627,24 @@ def health_check(settings, report):
     )
 
 
-@rule("CHK-12", WARNING)
+@rule(
+    "CHK-12",
+    WARNING,
+    summary="`verification.db_check_required` is an explicit boolean.",
+    why="Whether a database check is needed should be a clear decision, not a default.",
+)
 def db_check_required(settings, report):
     verification = report.section(settings, "verification")
     if verification is not None:
         report.value(verification, "verification.db_check_required", is_boolean, "must be true or false")
 
 
-@rule("CHK-08", ERROR)
+@rule(
+    "CHK-08",
+    ERROR,
+    summary="Each custom check has a non-empty `name` and `command`, and an explicit boolean `allow_failure`.",
+    why="Whether a failing check blocks a release must be stated, not assumed.",
+)
 def custom_checks(settings, report):
     verification = settings.get("verification")
     if not isinstance(verification, dict):
@@ -557,7 +659,12 @@ def custom_checks(settings, report):
 # deploy
 
 
-@rule("CHK-09", ERROR)
+@rule(
+    "CHK-09",
+    ERROR,
+    summary="`deploy.production.approval_mode` is `all-approvers`, `single-approver` or `unattended`.",
+    why="The production approval gate follows this mode, so an unknown value cannot be enforced.",
+)
 def approval_mode(settings, report):
     deploy = report.section(settings, "deploy")
     production = report.section(deploy, "deploy.production") if deploy is not None else None
@@ -570,7 +677,12 @@ def approval_mode(settings, report):
         )
 
 
-@rule("CHK-10", ERROR)
+@rule(
+    "CHK-10",
+    ERROR,
+    summary="When `approval_mode` is `unattended`, `exception_id` is non-empty.",
+    why="Skipping human approval is allowed only under an approved Architecture Exception.",
+)
 def unattended_exception(settings, report):
     deploy = settings.get("deploy")
     production = deploy.get("production") if isinstance(deploy, dict) else None
@@ -585,7 +697,15 @@ def unattended_exception(settings, report):
 # whole file
 
 
-@rule("CHK-13", WARNING)
+@rule(
+    "CHK-13",
+    WARNING,
+    summary=(
+        "No value anywhere in the settings file contains template placeholder text "
+        "(`replace-with-` or `TODO`, matched case-insensitively)."
+    ),
+    why="Placeholder text means the template was copied but not filled in.",
+)
 def no_placeholder_text(settings, report):
     for field, value in _walk_strings(settings, ""):
         if PLACEHOLDER.search(value):
