@@ -102,6 +102,15 @@ def load_test_suites(planned_names: list[str], results_dir: Path, test_result: s
     return entries
 
 
+def combine_scan_results(*inputs: str | None) -> list[dict]:
+    """Join the scan result lists in the order given; an empty or missing input adds nothing."""
+    results: list[dict] = []
+    for text in inputs:
+        if text and text.strip():
+            results.extend(json.loads(text))
+    return results
+
+
 def blocked_reason(environment: dict[str, str], approvers: list[dict] | None) -> str | None:
     """Return why Production did not deploy because of the approval gate, or None if it was not blocked."""
     if environment.get("deploy_prod_result", "skipped") != "skipped":
@@ -407,7 +416,7 @@ def main() -> None:
         collect_approvals(normalized_environment),
         planned_deployments,
         test_suites=test_suites,
-        scan_results=json.loads(os.environ.get("SCAN_RESULTS") or "[]"),
+        scan_results=combine_scan_results(os.environ.get("SECRETS_RESULTS"), os.environ.get("CODE_RESULTS")),
     )
     output_path = Path(os.environ["REPORT_PATH"])
     output_path.parent.mkdir(parents=True, exist_ok=True)

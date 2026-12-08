@@ -1,0 +1,83 @@
+name: Scan Secrets Step
+description: Scans the commits in the change for secrets with Gitleaks (ADR 0009)
+
+outputs:
+  result:
+    description: PASSED or FAILED
+    value: ${{ steps.record.outputs.result }}
+  high:
+    description: Number of findings. Every leaked secret counts as High.
+    value: ${{ steps.record.outputs.high }}
+  would_block:
+    description: 'true when there are findings'
+    value: ${{ steps.record.outputs.would_block }}
+  scan_results:
+    description: JSON list with the secrets scan result for the run record
+    value: ${{ steps.record.outputs.scan_results }}
+
+runs:
+  using: composite
+  steps:
+    - name: Skip Secrets Scan Under act
+      if: ${{ env.ACT == 'true' }}
+      shell: bash
+      run: |
+        printf '::notice title=Scan::Gitleaks is skipped under act.\n'
+        printf '[STEP: SCAN] Secrets scan skipped under act.\n'
+        printf '## Scan (secrets)\n\nGitleaks is skipped under act.\n' >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Select Commits To Scan
+      id: range
+      if: ${{ env.ACT != 'true' }}
+      shell: bash
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        COMMIT_SHA: ${{ github.sha }}
+        PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
+        PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
+        PUSH_BEFORE: ${{ github.event.before }}
+      run: python3 "${{ github.action_path }}/scan_secrets.py" range
+
+    - name: Run Gitleaks
+      id: gitleaks
+      if: ${{ env.ACT != 'true' }}
+      shell: bash
+      env:
+        LOG_OPTS: ${{ steps.range.outputs.log_opts }}
+        # Gitleaks v8.30.1, pinned by digest. The official image is used because
+        # gitleaks/gitleaks-action needs a licence for organisations.
+        IMAGE: ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+      run: |
+        mkdir -p scan-results
+        rm -f scan-results/gitleaks.json
+
+        # Runs as the runner's user, never root, so the report is not root-owned and
+        # git accepts the mounted checkout. The safe.directory entry is scoped to /repo.
+        # --redact keeps every secret out of the report and the log.
+        # Gitleaks' exit code is the result, so a non-zero code must not stop this step.
+        exit_code=0
+        docker run --rm \
+          --user "$(id -u):$(id -g)" \
+          --env GIT_CONFIG_COUNT=1 \
+          --env GIT_CONFIG_KEY_0=safe.directory \
+          --env GIT_CONFIG_VALUE_0=/repo \
+          --volume "${GITHUB_WORKSPACE}:/repo" \
+          --workdir /repo \
+          "${IMAGE}" \
+          git /repo \
+          --redact \
+          --no-banner \
+          --report-format json \
+          --report-path scan-results/gitleaks.json \
+          --log-opts="${LOG_OPTS}" || exit_code=$?
+        printf 'exit_code=%s\n' "${exit_code}" >> "$GITHUB_OUTPUT"
+
+    - name: Record Secrets Scan Result
+      id: record
+      if: ${{ always() && env.ACT != 'true' }}
+      shell: bash
+      env:
+        GITLEAKS_EXIT_CODE: ${{ steps.gitleaks.outputs.exit_code }}
+        TOOL_VERSION: 8.30.1
+        REPORT_FILE: scan-results/gitleaks.json
+      run: python3 "${{ github.action_path }}/scan_secrets.py"

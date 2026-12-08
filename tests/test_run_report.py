@@ -319,6 +319,15 @@ class TestSuitesTests(unittest.TestCase):
             REPORT.append_summary(REPORT.create_report(report_inputs(), END_TIME, scan_results=[entry]), summary)
             self.assertIn("| code | snyk-code 1.1299.0 | advisory | **PASSED** | 1 | - | 3 |", summary.read_text(encoding="utf-8"))
 
+    def test_scan_results_join_with_secrets_first(self):
+        secrets, code = {"name": "secrets"}, {"name": "code"}
+        both = REPORT.combine_scan_results(json.dumps([secrets]), json.dumps([code]))
+
+        self.assertEqual(both, [secrets, code])
+        self.assertEqual(REPORT.combine_scan_results(json.dumps([secrets]), ""), [secrets])
+        self.assertEqual(REPORT.combine_scan_results(None, json.dumps([code])), [code])
+        self.assertEqual(REPORT.combine_scan_results("", None), [])
+
 
 class RunRecordFileTests(unittest.TestCase):
     TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")

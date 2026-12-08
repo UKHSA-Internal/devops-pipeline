@@ -256,8 +256,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
-  scan:
-    name: Scan
+  scan-secrets:
+    name: Scan (secrets)
     needs: test
     # Explicit status checks: the default success() also skips a job when any
     # ancestor was skipped, and the final step skips by design.
@@ -266,7 +266,28 @@ jobs:
     permissions:
       contents: read
     outputs:
-      scan_results: ${{ steps.scan.outputs.scan_results }}
+      secrets_results: ${{ steps.secrets.outputs.scan_results }}
+    steps:
+      # Full history, so the commits in the change are available to scan.
+      - name: Checkout Caller Repo
+        uses: actions/checkout@v7
+        if: ${{ env.ACT != 'true' }}
+        with:
+          fetch-depth: 0
+
+      - name: Execute Secrets Scan Step
+        id: secrets
+        uses: ./packages/shared-workflows/actions/scan-secrets
+
+  scan-code:
+    name: Scan (code)
+    needs: test
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      code_results: ${{ steps.scan.outputs.scan_results }}
     steps:
       - name: Checkout Caller Repo
         uses: actions/checkout@v7
@@ -278,6 +299,32 @@ jobs:
         with:
           snyk_token: ${{ secrets.SNYK_TOKEN }}
           mode: advisory
+
+  scan:
+    name: Scan
+    needs: [test, scan-secrets, scan-code]
+    # Runs when a tool job fails, so the stage reports the failure. It runs no
+    # service code and has no permissions.
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Aggregate Scan Results
+        shell: bash
+        env:
+          SECRETS_RESULT: ${{ needs.scan-secrets.result }}
+          CODE_RESULT: ${{ needs.scan-code.result }}
+        run: |
+          set -euo pipefail
+          status=0
+          [[ "$SECRETS_RESULT" == "success" ]] || status=1
+          [[ "$CODE_RESULT" == "success" ]] || status=1
+          printf '[STEP: SCAN] Secrets: %s, code: %s\n' "$SECRETS_RESULT" "$CODE_RESULT"
+          {
+            printf '## Scan\n\n'
+            printf -- '- Secrets: **%s**\n- Code: **%s**\n' "$SECRETS_RESULT" "$CODE_RESULT"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
 
   build:
     name: Build
@@ -629,7 +676,7 @@ jobs:
 
   publish-report:
     name: Publish Run Report
-    needs: [check, test, scan, build, deploy-dev, deploy-preprod, approval-guard, approve, deploy-prod]
+    needs: [check, test, scan-secrets, scan-code, scan, build, deploy-dev, deploy-preprod, approval-guard, approve, deploy-prod]
     if: always()
     runs-on: ubuntu-latest
     # No permissions block on purpose: inherit the caller's token, which needs
@@ -646,7 +693,8 @@ jobs:
           check_result: ${{ needs.check.result }}
           test_result: ${{ needs.test.result }}
           scan_result: ${{ needs.scan.result }}
-          scan_results: ${{ needs.scan.outputs.scan_results }}
+          secrets_results: ${{ needs.scan-secrets.outputs.secrets_results }}
+          code_results: ${{ needs.scan-code.outputs.code_results }}
           build_result: ${{ needs.build.result }}
           deploy_dev_result: ${{ needs.deploy-dev.result }}
           deploy_preprod_result: ${{ needs.deploy-preprod.result }}
