@@ -66,6 +66,17 @@ def generated_clean_run_record() -> dict:
     ]
     scan_results = [
         {
+            "name": "secrets",
+            "tool": "gitleaks",
+            "tool_version": "8.30.1",
+            "mode": "blocking",
+            "result": "PASSED",
+            "high": 0,
+            "medium": 0,
+            "low": 0,
+            "would_block": False,
+        },
+        {
             "name": "code",
             "tool": "snyk-code",
             "tool_version": "1.1299.0",

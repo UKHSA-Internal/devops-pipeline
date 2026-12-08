@@ -153,7 +153,8 @@ test exercises the arm64 build on GitHub.
 
 The pre-gate validates the repository; the sample-app pipeline exercises the
 workflow end to end. In addition to contribution rules for commits, branches,
-PR titles and the ADR gate, the pre-gate:
+PR titles, the ADR gate and the version-bump gate (a version bump must be in a
+pull request of its own), the pre-gate:
 
 - runs the unit tests;
 - checks the sample app's settings with `checker.py --strict`, expecting no

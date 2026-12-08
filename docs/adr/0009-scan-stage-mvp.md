@@ -1,6 +1,6 @@
 # 9. Scan stage minimum viable product
 
-* **Status:** Proposed
+* **Status:** Approved
 * **Date:** 2026-11-30
 
 ## Context
