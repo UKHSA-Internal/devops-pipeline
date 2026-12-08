@@ -149,6 +149,6 @@ For local workflow setup and failure scenarios, see the
   ```
 - Exercise workflow changes locally with [`act`](https://github.com/nektos/act).
 - When you add or change a settings rule, edit it in `packages/settings-checker/rules.py`, update
-  its cases in `tests/test_settings_checker.py` and the rules table in
-  `packages/settings-checker/README.md`. For a new error rule, add a fixture in
+  its cases in `tests/test_settings_checker.py`, and regenerate `docs/settings-rules.md` with
+  `python3 packages/settings-checker/generate_rule_reference.py`. For a new error rule, add a fixture in
   `tests/fixtures/settings/errors/`, named after the problem, and its expected rule ID in the test.

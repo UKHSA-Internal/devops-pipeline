@@ -25,7 +25,7 @@ This repository is supported for UKHSA teams only.
 - **Use the pipeline:** follow the [consumer guide](docs/consumer-guide.md).
 - **Develop and test locally:** see the [local development guide](docs/local-development.md).
 - **Release the workflow package:** use the [release guide](docs/workflow-release.md).
-- **Check service settings:** see the [settings checker reference](packages/settings-checker/README.md).
+- **Check service settings:** see the [settings rules](docs/settings-rules.md) and the [settings checker reference](packages/settings-checker/README.md).
 - **Contribute:** read [CONTRIBUTING.md](CONTRIBUTING.md) for branch, commit,
   review and ADR requirements.
 

@@ -89,27 +89,8 @@ required or optional, its default, and the rule ID that checks it.
 
 ## Rules
 
-| ID | Rule | Severity |
-| --- | --- | --- |
-| CHK-01 | `version` is present and a string | Warning |
-| CHK-02 | `service.name`, `owner_team` and `language` are present | Warning |
-| CHK-03 | Each environment has `name`, `category`, `account_id`, `role_name` and `region`, and `category` is valid. Names must be unique and contain only letters, numbers, `.`, `_` and `-`. `account_id` must be a 12-digit string, not all zeros | Error |
-| CHK-04 | Every category (Development, Pre-production, Production) has at least one environment | Error |
-| CHK-05 | `governance.approvers` is a non-empty list that includes `service.owner_team` (ignoring case) | Error |
-| CHK-06 | `governance.retention_days` is an integer greater than zero | Warning |
-| CHK-07 | `verification.health_endpoint`, if set, is a URL path starting with `/`; `verification.timeout_seconds`, if set, is an integer greater than zero. Both are optional; when missing, the defaults apply | Error |
-| CHK-08 | Each custom check has a non-empty `name` and `command`, and an explicit boolean `allow_failure` | Error |
-| CHK-09 | `deploy.production.approval_mode` is `all-approvers`, `single-approver` or `unattended` | Error |
-| CHK-10 | When `approval_mode` is `unattended`, `exception_id` is non-empty | Error |
-| CHK-11 | `service.test_command`, when set, is a non-empty, single-line string | Error |
-| CHK-12 | `verification.db_check_required` is an explicit boolean | Warning |
-| CHK-13 | No value anywhere in the settings file contains template placeholder text (`replace-with-` or `TODO`, matched case-insensitively) | Warning |
-| CHK-14 | `version` is not newer than this pipeline release supports; see [Settings file versions](../../docs/consumer-guide.md#settings-file-versions). No field from a newer version than the file's `version` is used. Versions are compared as numbers by part, so 1.10 is newer than 1.9. Applies to every settings file; CHK-01 still only warns when `version` isn't text | Error |
-| CHK-15 | Exactly one of `service.test` and `service.test_command` is set | Error |
-| CHK-16 | When `service.test` is set: 1 to 15 `suites`; each suite `name` is 1 to 32 lowercase letters, digits and hyphens, and unique; `final.name` has the same format and differs from every suite name | Error |
-| CHK-17 | When `service.test` is set: `setup` (if set), every suite `command` and `final.command` are single, non-empty lines | Error |
-| CHK-18 | When `service.test` is set: `collect` holds relative paths inside the repository, with no `..` | Error |
-| CHK-19 | `build.platform`, if set, is `linux/amd64` or `linux/arm64`. Both `build` and `build.platform` are optional (settings file version 1.2); the default is `linux/amd64` | Error |
+The [settings rules](../../docs/settings-rules.md) page lists every rule with
+its ID, severity and reason. It is generated from `rules.py`.
 
 The owner team stands in for the platform approver configuration (CHK-05) until
 that configuration exists; the checker does not yet verify that each approver
@@ -117,10 +98,12 @@ group exists there.
 
 ## Changing a rule
 
-1. Edit the rule in `rules.py`, or add a new function with an `@rule` ID and
-   severity.
+1. Edit the rule in `rules.py`, or add a new function with an `@rule` ID,
+   severity, `summary` and `why`.
 2. Add failing and passing cases for it in `tests/test_settings_checker.py`.
-3. Update the rules table above.
+3. Regenerate the rules page and commit it:
+   `python3 packages/settings-checker/generate_rule_reference.py`. A test fails
+   when `docs/settings-rules.md` is out of date.
 4. For a new error rule, add a fixture in `tests/fixtures/settings/errors/`,
    named after the problem, and add its expected rule ID to
    `EXPECTED_FIXTURE_RULES` in the test.

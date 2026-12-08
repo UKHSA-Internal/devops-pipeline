@@ -24,6 +24,7 @@ python3 packages/settings-checker/checker.py ../my-service
 
 Set `PYTHON=/path/to/python` to use a virtual environment. Paths are relative
 to the repository root. See the
+[settings rules](settings-rules.md) and the
 [settings checker reference](../packages/settings-checker/README.md) for
 the contract, rules, modes and output formats.
 
