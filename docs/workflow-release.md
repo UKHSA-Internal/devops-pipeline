@@ -6,8 +6,9 @@ GitHub-discovered entrypoints under `.github/workflows/` and
 
 ## Release flow
 
-1. Change `packages/shared-workflows/VERSION` in a PR. The release workflow
-   validates it in a [dry run](#release-dry-run).
+1. Change `packages/shared-workflows/VERSION` in a PR of its own that changes
+   nothing else; the pre-gate's version-bump gate enforces this. The release
+   workflow validates it in a [dry run](#release-dry-run).
 2. When that change reaches `main`, the release creates a child commit that
    pins each shared composite action reference to the source commit, without
    updating `main`. It force-moves `v<MAJOR>-canary` to the pinned commit.

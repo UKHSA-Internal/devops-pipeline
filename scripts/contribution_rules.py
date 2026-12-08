@@ -36,6 +36,14 @@ BRANCH = re.compile(
 )
 ADR_REFERENCE = re.compile(r"^\s*ADR:\s*(docs/adr/[A-Za-z0-9._-]+\.md)\s*$", re.MULTILINE)
 BREAKING_HEADER = re.compile(r"^[a-z][a-z0-9-]*(?:\([^)\r\n]+\))?!:")
+# Changing any of these releases a component when it merges to main.
+VERSION_FILES = (
+    "packages/shared-workflows/VERSION",
+    "packages/app-template/VERSION",
+)
+# Only a change to the version line counts as a bump in these files.
+PYPROJECT_VERSION_FILES = ("packages/settings-checker/pyproject.toml",)
+PROJECT_VERSION = re.compile(r'^version\s*=\s*"([^"]*)"', re.MULTILINE)
 
 
 def first_subject(message: str) -> str:
@@ -127,11 +135,52 @@ def validate_adr_gate(
     ]
 
 
+def project_version(pyproject: str) -> str | None:
+    match = PROJECT_VERSION.search(pyproject)
+    return match.group(1) if match else None
+
+
+def validate_standalone_version_bump(
+    changed_files: list[str], bumped_files: set[str]
+) -> list[str]:
+    if not bumped_files:
+        return []
+    other_files = sorted(set(changed_files) - bumped_files)
+    if not other_files:
+        return []
+    return [
+        "A version bump releases on merge, so it must be in a pull request of its "
+        f"own. This pull request bumps {', '.join(sorted(bumped_files))} and also "
+        f"changes {', '.join(other_files)}. Move the version bump to a separate "
+        "pull request."
+    ]
+
+
 def git_output(*args: str) -> str:
     result = subprocess.run(
         ["git", *args], check=True, capture_output=True, text=True
     )
     return result.stdout
+
+
+def file_at(revision: str, path: str) -> str:
+    if subprocess.run(
+        ["git", "cat-file", "-e", f"{revision}:{path}"], capture_output=True
+    ).returncode:
+        return ""
+    return git_output("show", f"{revision}:{path}")
+
+
+def bumped_version_files(
+    changed_files: list[str], merge_base: str, head_sha: str
+) -> set[str]:
+    bumped = {path for path in changed_files if path in VERSION_FILES}
+    for path in PYPROJECT_VERSION_FILES:
+        if path in changed_files and project_version(
+            file_at(merge_base, path)
+        ) != project_version(file_at(head_sha, path)):
+            bumped.add(path)
+    return bumped
 
 
 def create_local_pull_request_event() -> dict[str, object]:
@@ -221,6 +270,17 @@ def run_pull_request_validation() -> int:
             body,
             messages,
             existing_main_adrs,
+        )
+    )
+
+    changed_files = git_output(
+        "diff", "--name-only", f"{base_sha}...{head_sha}"
+    ).splitlines()
+    merge_base = git_output("merge-base", base_sha, head_sha).strip()
+    errors.extend(
+        validate_standalone_version_bump(
+            changed_files,
+            bumped_version_files(changed_files, merge_base, head_sha),
         )
     )
 

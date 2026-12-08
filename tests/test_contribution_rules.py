@@ -1,6 +1,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from helpers import REPO_ROOT, load_script
@@ -15,6 +16,7 @@ validate_branch_linkage = RULES.validate_branch_linkage
 validate_branch_name = RULES.validate_branch_name
 validate_commit_message = RULES.validate_commit_message
 validate_pr_title = RULES.validate_pr_title
+validate_standalone_version_bump = RULES.validate_standalone_version_bump
 
 
 class CommitMessageTests(unittest.TestCase):
@@ -173,6 +175,61 @@ class AdrGateTests(unittest.TestCase):
             )
         )
         self.assertEqual(validate_adr_gate(False, False, "", [], set()), [])
+
+
+class StandaloneVersionBumpTests(unittest.TestCase):
+    WORKFLOWS = "packages/shared-workflows/VERSION"
+    TEMPLATE = "packages/app-template/VERSION"
+    PYPROJECT = "packages/settings-checker/pyproject.toml"
+
+    def bumped(self, changed_files, files_at):
+        with mock.patch.object(
+            RULES, "file_at", lambda revision, path: files_at[revision][path]
+        ):
+            return RULES.bumped_version_files(changed_files, "base", "head")
+
+    def test_bump_on_its_own_is_accepted(self):
+        self.assertEqual(
+            validate_standalone_version_bump([self.WORKFLOWS], {self.WORKFLOWS}), []
+        )
+
+    def test_bumps_of_several_components_together_are_accepted(self):
+        files = [self.WORKFLOWS, self.TEMPLATE]
+        self.assertEqual(validate_standalone_version_bump(files, set(files)), [])
+
+    def test_bump_with_other_changes_is_rejected(self):
+        errors = validate_standalone_version_bump(
+            [self.WORKFLOWS, "docs/consumer-guide.md"], {self.WORKFLOWS}
+        )
+        self.assertEqual(len(errors), 1)
+        self.assertIn("docs/consumer-guide.md", errors[0])
+        self.assertIn(self.WORKFLOWS, errors[0])
+
+    def test_changes_without_a_bump_are_accepted(self):
+        self.assertEqual(
+            validate_standalone_version_bump(["docs/consumer-guide.md"], set()), []
+        )
+
+    def test_any_change_to_a_version_file_is_a_bump(self):
+        self.assertEqual(
+            self.bumped([self.WORKFLOWS, "README.md"], {}), {self.WORKFLOWS}
+        )
+
+    def test_pyproject_version_line_change_is_a_bump(self):
+        files_at = {
+            "base": {self.PYPROJECT: '[project]\nversion = "0.1.0"\n'},
+            "head": {self.PYPROJECT: '[project]\nversion = "0.2.0"\n'},
+        }
+        self.assertEqual(self.bumped([self.PYPROJECT], files_at), {self.PYPROJECT})
+
+    def test_pyproject_change_without_version_change_is_not_a_bump(self):
+        files_at = {
+            "base": {self.PYPROJECT: '[project]\nversion = "0.1.0"\ndependencies = []\n'},
+            "head": {
+                self.PYPROJECT: '[project]\nversion = "0.1.0"\ndependencies = ["x"]\n'
+            },
+        }
+        self.assertEqual(self.bumped([self.PYPROJECT, "README.md"], files_at), set())
 
 
 if __name__ == "__main__":

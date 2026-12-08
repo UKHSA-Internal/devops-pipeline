@@ -75,6 +75,9 @@ disagree, the specification wins.
 - Each component is versioned independently with SemVer.
   - The workflow package version lives in `packages/shared-workflows/VERSION`.
   - A release happens only when a version file changes.
+  - A version bump is a pull request of its own that changes only version
+    files; the pre-gate's version-bump gate enforces this. Feature pull
+    requests never change a version file.
 - Releases go canary first:
   1. create the pinned release commit and move the canary to it;
   2. run the smoke test;
