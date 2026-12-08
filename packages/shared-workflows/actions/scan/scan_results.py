@@ -19,6 +19,13 @@ NAME = "code"
 TOOL = "snyk-code"
 MODES = ("advisory", "blocking")
 SEVERITY_BY_LEVEL = {"error": "high", "warning": "medium", "note": "low"}
+MISSING_TOKEN_MESSAGE = (
+    "Snyk Code did not run: SNYK_TOKEN is not available to this workflow. Add "
+    "`secrets: inherit` to the caller job, and check that the SNYK_TOKEN organisation secret "
+    "is shared with this repository (and is also a Dependabot secret, for Dependabot pull "
+    "requests). Pull requests from forks never receive secrets. The code scan will be "
+    "required in the next major version."
+)
 
 
 class SarifError(Exception):
@@ -92,6 +99,26 @@ def build_result(exit_code: int, mode: str, tool_version: str, sarif_file: Path)
     return entry, message
 
 
+def missing_token_result(mode: str) -> tuple:
+    """Return (the scan result entry, a message) for a run with no SNYK_TOKEN.
+
+    The scan is skipped, never failed, in every mode, so that a release within a major version
+    works for callers that have changed nothing. Exit code 2 and other failures are unaffected.
+    """
+    entry = {
+        "name": NAME,
+        "tool": TOOL,
+        "tool_version": None,
+        "mode": mode,
+        "result": "SKIPPED",
+        "high": None,
+        "medium": None,
+        "low": None,
+        "would_block": False,
+    }
+    return entry, MISSING_TOKEN_MESSAGE
+
+
 def summary_text(entry: dict, message: str | None) -> str:
     def cell(value) -> str:
         return "-" if value is None else str(value)
@@ -110,6 +137,8 @@ def annotation(entry: dict, message: str | None) -> str:
     if not message:
         return ""
     command = {"FAILED": "error", "SKIPPED": "notice"}.get(entry["result"], "warning")
+    if message == MISSING_TOKEN_MESSAGE:
+        command = "warning"
     return f"::{command} title=Scan::{message}"
 
 
@@ -137,15 +166,17 @@ def main() -> int:
     if mode not in MODES:
         print(f"::error title=Scan::Unknown scan mode {mode!r}. Use one of: {', '.join(MODES)}.")
         return 1
-    try:
-        exit_code = int(os.environ["SNYK_EXIT_CODE"])
-    except ValueError:
-        print("::error title=Scan::Snyk's exit code was not recorded, so the scan did not happen.")
-        return 1
-
-    entry, message = build_result(
-        exit_code, mode, os.environ.get("TOOL_VERSION", ""), Path(os.environ["SARIF_FILE"])
-    )
+    if os.environ.get("TOKEN_PRESENT") == "false":
+        entry, message = missing_token_result(mode)
+    else:
+        try:
+            exit_code = int(os.environ["SNYK_EXIT_CODE"])
+        except ValueError:
+            print("::error title=Scan::Snyk's exit code was not recorded, so the scan did not happen.")
+            return 1
+        entry, message = build_result(
+            exit_code, mode, os.environ.get("TOOL_VERSION", ""), Path(os.environ["SARIF_FILE"])
+        )
     write_outputs(Path(os.environ["GITHUB_OUTPUT"]), entry)
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
         summary.write(summary_text(entry, message))
