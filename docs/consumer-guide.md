@@ -136,6 +136,8 @@ platform built, or `null` when Build did not run (for example on pull requests).
 Pull requests never build, so an arm64 build is first exercised on `main`.
 The Dockerfile's base images must support `linux/arm64`, or an arm64 build
 fails.
+`ubuntu-24.04-arm` runners must be enabled for the repository. If they aren't,
+the Build job waits in the queue instead of failing.
 
 ### Structured tests (settings file version 1.1)
 
@@ -487,6 +489,7 @@ The text in angle brackets varies.
 | `Approval details are unavailable (<reason>). Grant 'actions: read' to the caller workflow.` | Report (warning) | Add `actions: read` to the caller. The run record shows `approvals_unavailable: true` until you do. |
 | `Gitleaks found N potential secrets in the changed lines. Rotate any real secret...` | Scan | Open the job summary for the file, line, commit and rule of each finding. Rotate any real secret: removing the commit does not make it safe. For a false positive, use `gitleaks:allow`, `.gitleaksignore` or `.gitleaks.toml` (see [Scan](#scan)). |
 | `SNYK_TOKEN is empty, so Scan cannot run. Add "secrets: inherit" to the caller workflow.` | Scan | Add `secrets: inherit` to the caller job that calls the pipeline. Pull requests from forks never receive secrets, so Scan fails on them. Dependabot pull requests need the token as a Dependabot organisation secret. |
+| Build stays queued with `build.platform: linux/arm64` | Build | The `ubuntu-24.04-arm` runner isn't enabled for the repository, so the job waits for a runner. Cancel the run and ask Platform to enable arm runners for the repository. |
 
 For local development and limitations of the sample pipeline, see
 [local development](local-development.md).

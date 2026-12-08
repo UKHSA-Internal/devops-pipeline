@@ -36,6 +36,8 @@ on arm64 (for example on Graviton) can't get a matching image from the pipeline.
 - Services can ship arm64 images by setting one field.
 - Nothing yet proves an arm64 image runs at deploy time, because Deploy and
   Verify run on x86 and Deploy isn't implemented.
-- arm runner minutes and availability depend on the organisation's plan.
+- `ubuntu-24.04-arm` runners must be enabled for the organisation. If they
+  aren't, a Build job that targets `linux/arm64` waits in the queue instead of
+  failing. Arm runner minutes also depend on the organisation's plan.
 - The low-level design needs updating for the Build stage, the settings rules
   and the run record.
