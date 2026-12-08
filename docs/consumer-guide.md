@@ -5,6 +5,10 @@ contract, rules and checker options, see the
 [settings rules](settings-rules.md) and the
 [settings checker reference](../packages/settings-checker/README.md).
 
+The standard itself, the decision records and the architecture sit in
+Confluence. This guide is how a team meets the standard; Confluence is what
+the standard requires. Where the two disagree, Confluence is the source.
+
 ## Prerequisites
 
 The platform repository's Actions access must be set to organisation level
@@ -28,30 +32,30 @@ uses the same `uses:` reference. The workflow reference must be literal.
 ### Required: `secrets: inherit` (pipeline release 1.5.0)
 
 Every caller must add `secrets: inherit` to the job that calls the pipeline.
-This is a required change for existing callers: without it the Scan stage
+This is a required change for existing callers: without it the Scan step
 fails, and so does the run.
 
-Why: the Scan stage runs Snyk Code, which needs `SNYK_TOKEN`. Platform owns
+Why: the Scan step runs Snyk Code, which needs `SNYK_TOKEN`. Platform owns
 that token as a GitHub organisation secret ([ADR 0009](adr/0009-scan-stage-mvp.md)),
 so a service holds no secret of its own and passes nothing explicitly.
 
 What the pipeline does with it: `secrets: inherit` hands the pipeline all of
 the caller's secrets, but the pipeline uses only `SNYK_TOKEN`, in the Scan
-stage only. No other stage reads it, and the pipeline does not print or store
+step only. No other step reads it, and the pipeline does not print or store
 it.
 
 ## Scan
 
-The Scan stage runs two scans, a secrets scan and a code scan. Each adds an
+The Scan step runs two scans, a secrets scan and a code scan. Each adds an
 entry to the run record's `scan_results`, secrets first.
 
-The stage shows as "Scan (secrets)" and "Scan (code)", which run in parallel,
+The step shows as "Scan (secrets)" and "Scan (code)", which run in parallel,
 with "Scan" as the overall result. Branch protection should require "Scan".
 
 ### Secrets scan (blocking)
 
 Gitleaks looks for secrets in the changed lines. It blocks: any finding fails
-the stage, because a leaked secret needs no severity judgement. Every finding
+the step, because a leaked secret needs no severity judgement. Every finding
 counts as `high`. It scans:
 
 - pull requests: the commits from the base to the head of the pull request;
@@ -62,7 +66,7 @@ Gitleaks runs with its default rules and redacts every secret. The job summary
 shows only the file, line, commit and rule ID of each finding (the first 20,
 then a count of the rest), never the secret. The report is neither uploaded nor
 printed. A scan that cannot run, or whose report cannot be read, fails the
-stage.
+step.
 
 False positive: add a `gitleaks:allow` comment on the line, list the finding's
 fingerprint in `.gitleaksignore`, or configure rules in `.gitleaks.toml`.
@@ -77,9 +81,9 @@ safe, because it has already been exposed.
 The code scan runs Snyk Code over the repository's source. It runs in
 advisory mode: the run record's `scan_results` lists the findings by severity
 (`high`, `medium`, `low`; Snyk Code has no Critical), and findings never stop
-a run. A scan that cannot run fails the stage; it is never counted as a pass.
+a run. A scan that cannot run fails the step; it is never counted as a pass.
 `would_block` shows whether blocking mode would have failed the run. The
-Scan stage is skipped under `act`. Dependabot pull requests get the token
+Scan step is skipped under `act`. Dependabot pull requests get the token
 through the Dependabot organisation secret; pull requests from forks get no
 secrets, so Scan fails there.
 
@@ -90,7 +94,7 @@ at `.github/pipeline-settings.yml`. Replace placeholder service information,
 accounts, roles and approvers with the service's values. Provide at least one
 environment in each of Development, Pre-production and Production.
 
-The Check stage flags unreplaced placeholders and malformed account IDs, so
+The Check step flags unreplaced placeholders and malformed account IDs, so
 copying the template without editing it does not pass unnoticed: each
 `account_id` must be the service's real 12-digit account ID, not all zeros
 (CHK-03), and no field may still contain `replace-with-` or `TODO` text
@@ -120,7 +124,7 @@ Using a field from a newer version than your `version` fails Check (CHK-14).
 
 ### Build platform (settings file version 1.2)
 
-`build.platform` sets the platform of the container image the Build stage
+`build.platform` sets the platform of the container image the Build step
 produces: `linux/amd64` (the default) or `linux/arm64`. Any other value fails
 Check (CHK-19).
 
@@ -180,7 +184,7 @@ service:
 - **Reports.** Each suite and the final step is timed by the pipeline. Its job
   summary has one line with the result, duration, runtime, counts and coverage
   when known. See [Test reports](#test-reports).
-- **One result.** The Test stage passes only if every suite and the final step
+- **One result.** The Test step passes only if every suite and the final step
   pass. The run record's `steps.test` keeps that meaning, and `test_suites`
   lists each suite and the final step with its tests, failures, errors,
   duration and coverage. A step that never ran is `SKIPPED`.
@@ -212,7 +216,7 @@ Every command is a single line. The checker rules are CHK-14 to CHK-18 in the
 
 ### Test runtime
 
-The Test stage sets up a language runtime before running `test_command` (or each suite, and the setup), based
+The Test step sets up a language runtime before running `test_command` (or each suite, and the setup), based
 on `service.language`. The runner has no particular version pre-installed, so
 the service must declare the version it needs:
 
@@ -223,8 +227,8 @@ the service must declare the version it needs:
 
 `python` and `node` are the only accepted values. Matching ignores case and
 surrounding whitespace. If the language is `python` or `node` and its version
-file is missing, the Test stage fails and names the file to add. Any other
-value, or no value at all, sets up no runtime: the Test stage logs a warning
+file is missing, the Test step fails and names the file to add. Any other
+value, or no value at all, sets up no runtime: the Test step logs a warning
 and runs `test_command` on the runner as it is, so the command must rely only
 on what the runner already provides.
 
@@ -248,9 +252,9 @@ for the complete contract and options.
 
 ## What the pipeline does
 
-The Check stage validates settings, then the pipeline sets up the service's
+The Check step validates settings, then the pipeline sets up the service's
 language runtime and runs the configured tests (`test_command`, or the suites
-of a `test` block) and the Scan stage, which scans for secrets (blocking) and runs Snyk Code
+of a `test` block) and the Scan step, which scans for secrets (blocking) and runs Snyk Code
 in advisory mode (see [Scan](#scan)).
 Pushes additionally build, deploy and verify the service; pull requests stop
 after Scan, so they never build an image or deploy. It records a run report
@@ -460,7 +464,7 @@ When approval stops Production:
 `simulated_stages` lists stages that are placeholders. See the
 [README](../README.md#simulated-stages). `scan_results` has one entry per scan, secrets first
 (`name`, `tool`, `tool_version`, `mode`, `result`, `high`, `medium`, `low`,
-`would_block`); it is empty when the Scan stage did not produce a result.
+`would_block`); it is empty when the Scan step did not produce a result.
 
 After a re-run, the record shows the approvals the GitHub API returns, which
 may include approvals from earlier attempts of the same run.
