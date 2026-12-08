@@ -37,6 +37,8 @@ jobs:
       test_final_name: ${{ steps.deployments.outputs.test_final_name }}
       test_final_command: ${{ steps.deployments.outputs.test_final_command }}
       language: ${{ steps.deployments.outputs.language }}
+      build_platform: ${{ steps.deployments.outputs.build_platform }}
+      build_runner: ${{ steps.deployments.outputs.build_runner }}
       deployments: ${{ steps.deployments.outputs.deployments }}
       health_endpoint: ${{ steps.deployments.outputs.health_endpoint }}
       timeout_seconds: ${{ steps.deployments.outputs.timeout_seconds }}
@@ -333,7 +335,9 @@ jobs:
       !cancelled()
       && needs.scan.result == 'success'
       && needs.check.outputs.should_build_and_deploy == 'true'
-    runs-on: ubuntu-latest
+    # The runner follows build.platform: ubuntu-24.04-arm for linux/arm64, so the
+    # image is built natively. Deploy and Verify stay on ubuntu-latest.
+    runs-on: ${{ needs.check.outputs.build_runner }}
     permissions:
       contents: read
     outputs:
@@ -350,6 +354,7 @@ jobs:
         with:
           service_directory: ${{ needs.check.outputs.service_directory }}
           commit_sha: ${{ github.sha }}
+          platform: ${{ needs.check.outputs.build_platform }}
 
   deploy-dev:
     name: Deploy Development (${{ matrix.deployment.name }})
@@ -696,6 +701,7 @@ jobs:
           secrets_results: ${{ needs.scan-secrets.outputs.secrets_results }}
           code_results: ${{ needs.scan-code.outputs.code_results }}
           build_result: ${{ needs.build.result }}
+          build_platform: ${{ needs.check.outputs.build_platform }}
           deploy_dev_result: ${{ needs.deploy-dev.result }}
           deploy_preprod_result: ${{ needs.deploy-preprod.result }}
           deploy_prod_result: ${{ needs.deploy-prod.result }}

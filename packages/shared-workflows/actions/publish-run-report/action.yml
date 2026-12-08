@@ -22,6 +22,10 @@ inputs:
   build_result:
     description: Build job result
     required: true
+  build_platform:
+    description: Platform the Build stage targets (build.platform); recorded only when Build ran
+    required: false
+    default: ''
   deploy_dev_result:
     description: Deploy Development job result
     required: true
@@ -139,6 +143,7 @@ runs:
         SECRETS_RESULTS: ${{ inputs.secrets_results }}
         CODE_RESULTS: ${{ inputs.code_results }}
         BUILD_RESULT: ${{ inputs.build_result }}
+        BUILD_PLATFORM: ${{ inputs.build_platform }}
         DEPLOY_DEV_RESULT: ${{ inputs.deploy_dev_result }}
         DEPLOY_PREPROD_RESULT: ${{ inputs.deploy_preprod_result }}
         DEPLOY_PROD_RESULT: ${{ inputs.deploy_prod_result }}

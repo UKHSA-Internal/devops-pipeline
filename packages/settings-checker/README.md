@@ -109,6 +109,7 @@ required or optional, its default, and the rule ID that checks it.
 | CHK-16 | When `service.test` is set: 1 to 15 `suites`; each suite `name` is 1 to 32 lowercase letters, digits and hyphens, and unique; `final.name` has the same format and differs from every suite name | Error |
 | CHK-17 | When `service.test` is set: `setup` (if set), every suite `command` and `final.command` are single, non-empty lines | Error |
 | CHK-18 | When `service.test` is set: `collect` holds relative paths inside the repository, with no `..` | Error |
+| CHK-19 | `build.platform`, if set, is `linux/amd64` or `linux/arm64`. Both `build` and `build.platform` are optional (settings file version 1.2); the default is `linux/amd64` | Error |
 
 The owner team stands in for the platform approver configuration (CHK-05) until
 that configuration exists; the checker does not yet verify that each approver

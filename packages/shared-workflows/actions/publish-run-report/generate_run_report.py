@@ -102,6 +102,13 @@ def load_test_suites(planned_names: list[str], results_dir: Path, test_result: s
     return entries
 
 
+def build_platform(environment: dict[str, str]) -> str | None:
+    """The platform the Build stage targeted, or None when Build did not run."""
+    if map_result(environment["build_result"]) == "SKIPPED":
+        return None
+    return environment.get("build_platform") or None
+
+
 def combine_scan_results(*inputs: str | None) -> list[dict]:
     """Join the scan result lists in the order given; an empty or missing input adds nothing."""
     results: list[dict] = []
@@ -237,6 +244,7 @@ def create_report(
             "build": map_result(environment["build_result"]),
             "deploy": deploy_step_status(environment, deployment_results, blocked),
         },
+        "build": {"platform": build_platform(environment)},
         "test_suites": test_suites or [],
         "scan_results": scan_results or [],
         "environments": environment_entries(deployment_results, planned or [], blocked),
@@ -381,6 +389,7 @@ def main() -> None:
         "APPROVAL_GUARD_RESULT",
         "APPROVE_RESULT",
         "GATE_OPENED_AT",
+        "BUILD_PLATFORM",
     ):
         normalized_environment[name.lower()] = os.environ.get(name, "")
     planned_deployments = json.loads(os.environ.get("DEPLOYMENTS") or "[]")

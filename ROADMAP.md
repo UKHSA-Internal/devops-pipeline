@@ -26,7 +26,7 @@ A service declares itself in a settings file, gets the steps run in a fixed orde
 | Check | Runs the standards check against the service's settings file |
 | Test | Sets up the runtime the service declares, then runs the service's own test command |
 | Scan | Scans the changed lines for secrets with Gitleaks, which blocks a release, and runs Snyk Code over the source, recording the findings by severity in the run record. The code scan is advisory: findings never stop a release. A scan that cannot run fails the stage |
-| Build | Builds and saves a container image. It is not published to a registry |
+| Build | Builds and saves a container image, for `linux/amd64` or `linux/arm64`. It is not published to a registry |
 | Approve | A production deployment waits for the approver groups named in the settings file. Approvals expire after 24 hours. With Deploy not implemented there is nothing yet to hold back |
 | Deploy | Not implemented. The shared pipeline carries no cloud deployment code |
 | Verify | Calls the service's health endpoint after a deployment. With Deploy not implemented there is nothing real to check |

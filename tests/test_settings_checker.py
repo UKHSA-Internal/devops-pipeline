@@ -37,6 +37,7 @@ EXPECTED_FIXTURE_RULES = {
     "no-production-environment.yml": "CHK-04",
     "unattended-without-exception-id.yml": "CHK-10",
     "unsupported-approval-mode.yml": "CHK-09",
+    "unsupported-build-platform.yml": "CHK-19",
     "zero-timeout-seconds.yml": "CHK-07",
 }
 
@@ -134,6 +135,11 @@ def structured(*changes):
 
 def test_block(key, value):
     return structured(set_path(["service", "test", key], value))
+
+
+def build_platform(value):
+    """Use settings file version 1.2 with the given build.platform."""
+    return lambda v: (v.update(version="1.2"), v.update(build={"platform": value}))
 
 
 def suites(count):
@@ -236,11 +242,12 @@ FAILING_CASES = {
         "empty test_command": set_path(["service", "test_command"], None),
     },
     "CHK-14": {
-        "newer minor version": set_path(["version"], "1.2"),
+        "newer minor version": set_path(["version"], "1.3"),
         "newer major version": set_path(["version"], "2.0"),
         "compared as numbers, not text": set_path(["version"], "1.10"),
-        "three part version": set_path(["version"], "1.1.1"),
+        "three part version": set_path(["version"], "1.2.1"),
         "test block in a 1.0 file": structured(set_path(["version"], "1.0")),
+        "build block in a 1.1 file": lambda v: v.update(version="1.1", build={"platform": "linux/arm64"}),
     },
     "CHK-15": {
         "neither test nor test_command": delete_path(["service", "test_command"]),
@@ -281,6 +288,13 @@ FAILING_CASES = {
         "absolute collect path": test_block("collect", ["/tmp/.coverage"]),
         "parent collect path": test_block("collect", ["../.coverage"]),
         "collect not a list": test_block("collect", ".coverage.*"),
+    },
+    "CHK-19": {
+        "unsupported platform": build_platform("linux/arm32"),
+        "short platform name": build_platform("arm64"),
+        "numeric platform": build_platform(64),
+        "empty platform": build_platform(None),
+        "build not a mapping": lambda v: v.update(version="1.2", build="linux/arm64"),
     },
     "CHK-13": {
         "replace-with placeholder": set_path(["service", "name"], "replace-with-service-name"),
@@ -352,6 +366,12 @@ PASSING_CASES = {
         "nested relative paths": structured(set_path(["service", "test", "collect"], ["build/out", "./reports"])),
         "dots inside a name": structured(set_path(["service", "test", "collect"], ["reports/a..b.xml"])),
     },
+    "CHK-19": {
+        "no build block": set_path(["version"], "1.2"),
+        "empty build block": lambda v: v.update(version="1.2", build={}),
+        "amd64": build_platform("linux/amd64"),
+        "arm64": build_platform("linux/arm64"),
+    },
     "CHK-11": {"command with arguments": set_path(["service", "test_command"], "make test ARGS='-v'")},
     "CHK-12": {"db check required": set_path(["verification", "db_check_required"], True)},
     "CHK-13": {
@@ -379,11 +399,11 @@ def rule_ids():
 class RuleTests(unittest.TestCase):
     def test_rule_ids_are_unique_and_complete(self):
         ids = [rule.id for rule in RULES.RULES]
-        self.assertEqual(sorted(ids), [f"CHK-{number:02d}" for number in range(1, 19)])
+        self.assertEqual(sorted(ids), [f"CHK-{number:02d}" for number in range(1, 20)])
 
     def test_severities_match_contract(self):
         errors = {"CHK-03", "CHK-04", "CHK-05", "CHK-07", "CHK-08", "CHK-09", "CHK-10", "CHK-11"}
-        errors |= {"CHK-14", "CHK-15", "CHK-16", "CHK-17", "CHK-18"}
+        errors |= {"CHK-14", "CHK-15", "CHK-16", "CHK-17", "CHK-18", "CHK-19"}
         for rule in RULES.RULES:
             with self.subTest(rule.id):
                 self.assertEqual(rule.severity, RULES.ERROR if rule.id in errors else RULES.WARNING)

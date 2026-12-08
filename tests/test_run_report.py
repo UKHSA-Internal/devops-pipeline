@@ -377,6 +377,7 @@ class RunRecordFileTests(unittest.TestCase):
                 "context",
                 "timestamps",
                 "steps",
+                "build",
                 "test_suites",
                 "scan_results",
                 "environments",
@@ -473,6 +474,19 @@ class RunRecordFileTests(unittest.TestCase):
             )
             self.assertNotEqual(invalid.returncode, 0)
             self.assertIn("Invalid workflow package version", invalid.stderr)
+
+    def test_build_platform_is_recorded_when_build_ran(self):
+        record = self.generate(build_platform="linux/arm64")
+
+        self.assertEqual(record["build"], {"platform": "linux/arm64"})
+
+    def test_build_platform_is_null_when_build_did_not_run(self):
+        record = self.generate(build_result="skipped", build_platform="linux/arm64")
+
+        self.assertEqual(record["build"], {"platform": None})
+
+    def test_build_platform_is_null_when_not_supplied(self):
+        self.assertEqual(self.generate()["build"], {"platform": None})
 
     def test_failed_check_records_check_failed_and_downstream_skipped(self):
         record = self.generate(

@@ -90,6 +90,21 @@ class ResolveDeploymentsTests(unittest.TestCase):
         self.assertEqual(plan["health_endpoint"], "/health")
         self.assertEqual(plan["timeout_seconds"], 60)
 
+    def test_build_defaults_to_amd64_on_the_standard_runner(self):
+        for values in (settings(), settings(build={})):
+            with self.subTest(build=values.get("build")):
+                plan = RESOLVER.resolve(values)
+                self.assertEqual((plan["build_platform"], plan["build_runner"]), ("linux/amd64", "ubuntu-latest"))
+
+    def test_arm64_builds_on_the_arm_runner(self):
+        plan = RESOLVER.resolve(settings(build={"platform": "linux/arm64"}))
+
+        self.assertEqual((plan["build_platform"], plan["build_runner"]), ("linux/arm64", "ubuntu-24.04-arm"))
+
+    def test_unsupported_platform_is_rejected(self):
+        with self.assertRaises(ValueError):
+            RESOLVER.resolve(settings(build={"platform": "linux/arm32"}))
+
     def test_language_is_normalised_to_lower_case(self):
         values = settings()
         values["service"]["language"] = "  Python  "

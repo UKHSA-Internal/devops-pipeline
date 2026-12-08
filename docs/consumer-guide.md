@@ -110,11 +110,34 @@ uses. It's separate from the pipeline release you call (for example `@v1` or
 | --- | --- | --- | --- |
 | `"1.0"` | The original settings | Any v1 | — |
 | `"1.1"` | `service.test`: named suites, setup, collect, final | The release that adds structured tests | [0007](adr/0007-structured-test-settings.md) |
+| `"1.2"` | `build.platform`: the image platform, `linux/amd64` (default) or `linux/arm64` | The release that adds `build.platform` | [0010](adr/0010-arm64-build-platform.md) |
 
 Use the lowest version that covers the settings you use. A version newer than
 the pipeline release supports fails Check (CHK-14).
 
 Using a field from a newer version than your `version` fails Check (CHK-14).
+
+### Build platform (settings file version 1.2)
+
+`build.platform` sets the platform of the container image the Build stage
+produces: `linux/amd64` (the default) or `linux/arm64`. Any other value fails
+Check (CHK-19).
+
+```yaml
+version: "1.2"
+build:
+  platform: linux/arm64
+```
+
+Build runs on a native arm64 runner (`ubuntu-24.04-arm`) for `linux/arm64`.
+Deploy and Verify still run on x86 runners, and nothing yet proves an arm64
+image runs at deploy time. The run record's top-level `build.platform` shows the
+platform built, or `null` when Build did not run (for example on pull requests).
+Pull requests never build, so an arm64 build is first exercised on `main`.
+The Dockerfile's base images must support `linux/arm64`, or an arm64 build
+fails.
+`ubuntu-24.04-arm` runners must be enabled for the repository. If they aren't,
+the Build job waits in the queue instead of failing.
 
 ### Structured tests (settings file version 1.1)
 
@@ -400,6 +423,9 @@ does not run.
 
 ### What the run record shows
 
+The top-level `build.platform` records the image platform built, or `null` when
+Build did not run.
+
 The `governance` block of
 [run-record.json](examples/run-record.json) records the approval.
 `approvers` has one entry per decision: `environment`, `groups`, `approver`,
@@ -463,6 +489,7 @@ The text in angle brackets varies.
 | `Approval details are unavailable (<reason>). Grant 'actions: read' to the caller workflow.` | Report (warning) | Add `actions: read` to the caller. The run record shows `approvals_unavailable: true` until you do. |
 | `Gitleaks found N potential secrets in the changed lines. Rotate any real secret...` | Scan | Open the job summary for the file, line, commit and rule of each finding. Rotate any real secret: removing the commit does not make it safe. For a false positive, use `gitleaks:allow`, `.gitleaksignore` or `.gitleaks.toml` (see [Scan](#scan)). |
 | `SNYK_TOKEN is empty, so Scan cannot run. Add "secrets: inherit" to the caller workflow.` | Scan | Add `secrets: inherit` to the caller job that calls the pipeline. Pull requests from forks never receive secrets, so Scan fails on them. Dependabot pull requests need the token as a Dependabot organisation secret. |
+| Build stays queued with `build.platform: linux/arm64` | Build | The `ubuntu-24.04-arm` runner isn't enabled for the repository, so the job waits for a runner. Cancel the run and ask Platform to enable arm runners for the repository. |
 
 For local development and limitations of the sample pipeline, see
 [local development](local-development.md).
