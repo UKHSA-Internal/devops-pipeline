@@ -51,8 +51,7 @@ Data Dashboard team has said it can adopt the standard.
    a content-derived identity (in version 1, the image digest) and records it
    in the run record. Deploy consumes that identity and never rebuilds.
 2. **Ordered promotion.** An artifact reaches a tier only after it has been
-   deployed to the previous one. Promotion is recorded as a tag or metadata on
-   the artifact and in the run record.
+   deployed to the previous one. Promotion is recorded in the run record.
 3. **Scoped, keyless identity.** The pipeline assumes one role per service per
    environment through GitHub OIDC. Trust is bound to the repository and the
    GitHub Environment. No long-lived credentials.
@@ -156,10 +155,10 @@ read access from every environment account, and pushes only by the pipeline.
 Images are pushed to one central ECR registry in a shared tools account, with
 immutable tags and pull access granted to each environment account. Only the
 pipeline pushes, through a dedicated push role in the tools account assumed via
-GitHub OIDC and bound to `main` of the platform's callers. Promotion is
-recorded on the image as metadata and in the run record; the image itself is
-never copied. This closes open decision OD-18 (image publishing) in the
-low-level design.
+GitHub OIDC and bound to `main` of the platform's callers. The image itself is
+never copied. This decides the registry part of open decision OD-18 (image
+publishing); how promotion is marked against the image is settled when OD-18 is
+closed in the low-level design.
 
 Images follow ADR 0010 for platform.
 - Runtime configuration is not baked into an artifact. It comes from the
