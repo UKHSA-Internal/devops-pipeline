@@ -53,7 +53,8 @@ Data Dashboard team has said it can adopt the standard.
 2. **Ordered promotion.** An artifact reaches a tier only after it has been
    deployed to the previous one. Promotion is recorded in the run record.
 3. **Scoped, keyless identity.** The pipeline assumes one role per service per
-   environment through GitHub OIDC. Trust is bound to the repository and the
+   environment through GitHub OIDC, plus the registry push role (see Artifacts
+   and registry). Trust is bound to the repository and the
    GitHub Environment. No long-lived credentials.
 4. **Verified outcome.** Every deployment ends in a health verification.
    - A failed verification fails the deployment and stops promotion.
@@ -155,15 +156,16 @@ read access from every environment account, and pushes only by the pipeline.
 Images are pushed to one central ECR registry in a shared tools account, with
 immutable tags and pull access granted to each environment account. Only the
 pipeline pushes, through a dedicated push role in the tools account assumed via
-GitHub OIDC and bound to `main` of the platform's callers. The image itself is
+GitHub OIDC and bound to the `main` branch of each calling service repository.
+The image itself is
 never copied. This decides the registry part of open decision OD-18 (image
 publishing); how promotion is marked against the image is settled when OD-18 is
 closed in the low-level design.
 
 Images follow ADR 0010 for platform.
-- Runtime configuration is not baked into an artifact. It comes from the
-  service's task definition, function environment or parameter store, managed
-  by Terraform.
+Runtime configuration is not baked into an artifact. It comes from the
+service's task definition, function environment or parameter store, managed
+by Terraform.
 
 ### Exceptions
 Exceptions to this standard use an approved Architecture Exception.
