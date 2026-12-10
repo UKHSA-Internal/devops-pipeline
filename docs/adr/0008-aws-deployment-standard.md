@@ -69,10 +69,17 @@ Data Dashboard team has said it can adopt the standard.
 Anything beyond these five is a service choice, not part of the standard.
 
 ### Verification for ECS
-- The baseline health check must report the deployed commit.
-- Verify confirms that the running task definition uses the deployed image
-  digest.
-- Each later deployer's ADR must define its own verification.
+Verification checks two things. The deployer confirms the running task
+definition uses the deployed image digest: the right artifact is running. The
+baseline health check confirms the service reports the deployed Git commit: the
+right code is serving.
+
+`restore` sets the ECS service back to the task definition ARN that was live
+before the deployment, which the deployer returns as its previous-state output.
+A restore is verified like any deployment. If the restore fails verification,
+the run records both failures and stops: there is no second restore.
+
+Each later deployer's ADR must define its own verification.
 
 ### Orchestrator and deployer
 - The **orchestrator** is standard and owned by the pipeline. For each
@@ -113,6 +120,9 @@ deploy:
   (Development, Pre-production, Production).
 - The existing `verification` and `deploy.production` settings keep their
   meaning.
+- In version 1, components deploy one at a time in list order, each verified
+  before the next starts. A failure stops later components. Ordering beyond list
+  order (`depends_on`) is a later decision.
 
 ### Existing controls
 The staleness gate, checksum gate and per-environment deploy concurrency
@@ -124,6 +134,10 @@ built.
 - Version 1 has no `pre_deploy` or `post_deploy` hooks. Migrations remain the
   service's responsibility.
 - Version 1 deploys only from `main`.
+- Services with database migrations run them themselves, before serving
+  traffic: idempotent and backwards compatible, either at application start-up
+  or as a one-off task the service owns. The pipeline does not run migrations
+  in version 1.
 
 ### The Terraform boundary
 - Terraform owns the cluster, service, roles and networking, and the initial
@@ -136,13 +150,16 @@ built.
   application release path.
 
 ### Artifacts and registry
-The standard sets requirements, not a registry design. Container images need:
-- immutable tags;
-- a content-derived identity (the digest);
-- read access from every environment account;
-- pushes only by the pipeline.
+The standard requires immutable tags, a content-derived identity (the digest),
+read access from every environment account, and pushes only by the pipeline.
 
-The choice of registry layout is open question 1.
+Images are pushed to one central ECR registry in a shared tools account, with
+immutable tags and pull access granted to each environment account. Only the
+pipeline pushes, through a dedicated push role in the tools account assumed via
+GitHub OIDC and bound to `main` of the platform's callers. Promotion is
+recorded on the image as metadata and in the run record; the image itself is
+never copied. This closes open decision OD-18 (image publishing) in the
+low-level design.
 
 Images follow ADR 0010 for platform.
 - Runtime configuration is not baked into an artifact. It comes from the
@@ -197,13 +214,6 @@ Each needs its own ADR, which must also define its verification.
 - The settings rules, consumer guide, roadmap, low-level design and run record
   need updating. Deploy remains simulated until the `ecs` deployer lands.
 
-## Open questions
-This must be resolved before this ADR is accepted.
-1. **Registry.** Is there a central registry with cross-account pull, or one
-   registry per account? This relates to open decision OD-18, image
-   publishing, in the low-level design. Either choice also needs the identity
-   that pushes, for example a role in a tools account.
-
 ## Adoption order
 1. HPUB backend in Development. It is closest to the contract: it promotes one
    digest, deploys from the application repo and already ignores image changes
@@ -222,3 +232,5 @@ These are not questions for the standard.
 - **Data Dashboard:** are `dpd` and `perf` pipeline-managed environments?
 - **PETS:** runtime configuration, or a time-boxed per-environment build
   exception?
+- **Main-only:** before adoption, confirm with HPUB and Data Dashboard that
+  deploying only from `main` fits how they test in Development.
