@@ -1,237 +1,196 @@
 # 8. AWS deployment standard
 
 * **Status:** Proposed
-* **Date:** 2026-12-09
+* **Date:** 2026-12-16
 
 ## Context
-Deploy is a placeholder. It touches no infrastructure, and the run record lists
-it under `simulated_stages`.
+The standard pipeline checks, tests, scans and builds a service, but its Deploy
+and Verify stages are placeholders. Each team still deploys to AWS in its own
+way, so the controls the Pipeline Standard requires (approval before
+Production, verified releases and evidence of what was deployed) depend on each
+team's workflow rather than being guaranteed.
 
-Meanwhile three UKHSA applications (HPUB, Pre-Entry/PETS and Data Dashboard)
-each deploy to AWS with their own workflows. They differ in repo layout and
-tooling, but use the same three primitives:
-
-- an image pushed to ECR, then an ECS service update (HPUB backend and
-  frontend, Data Dashboard front end and API);
-- a zip uploaded to S3, then `lambda update-function-code` (HPUB APS, PETS,
-  PETS public API, Data Dashboard ingestion as an image);
-- static assets synced to S3 (PETS UI, DICOM viewer).
-
-Observed in each team's workflows, December 2026:
-
-- All three use GitHub OIDC with a per-environment role.
-- **Artifact flow.** HPUB promotes one image digest between environments. Data
-  Dashboard copies the "most recent tag" between accounts. PETS and the public
-  API rebuild or repackage per environment, injecting configuration at build or
-  zip time.
-- **Where deploy logic lives.** HPUB and PETS deploy from the application repo.
-  Data Dashboard deploys from a separate infra repo, triggered by
-  `repository_dispatch`, which runs Terraform and then restarts services.
-  HPUB's frontend calls the backend repo's workflows.
-- **Verification.** Each app has its own ad hoc check, such as `sleep` then
-  `curl`, Virtuoso tests or a cross-repo smoke test.
-- **Terraform boundary.** HPUB ignores changes to the image reference in
-  Terraform. Data Dashboard forces a new deployment from scripts. PETS reads
-  the Lambda code from an S3 key that both Terraform and CI touch.
-
-The Lambda and static-site cases are why the contract must not depend on the
-compute platform or on how a team arranges its infrastructure repositories. The
-Data Dashboard team has said it can adopt the standard.
+A review of three UKHSA applications' deployment workflows (HPUB,
+Pre-Entry/PETS and Data Dashboard) found they share three primitives: an image
+pushed to a registry and an ECS service updated to use it; code or an image
+deployed to Lambda; and static assets synced to S3. They differ in how
+artifacts move between environments, how configuration is injected, which
+repository performs the release, and how a release is checked. A standard
+therefore needs to fix the controls, not the compute platform or how a team
+organises its infrastructure code.
 
 ## Decision
-- **No infrastructure repository is in the release path.** An application
-  release is built, promoted and deployed from the application repository by
-  the pipeline. Terraform stays on the existing shared plan and apply workflow.
-- The pipeline owns the Deploy stage as a contract that any service satisfies.
-  Version 1 of the standard is the contract plus a first-party `ecs` deployer.
-  Other platforms are listed under "Later decisions".
+The pipeline deploys and verifies every release, as a contract that any AWS
+service can satisfy. Version 1 is that contract and a first-party deployer for
+ECS.
+
+### Principles
+- **Build once, deploy that.** The artifact a run builds is the artifact it
+  deploys to every environment.
+- **Releases and infrastructure are separate.** The pipeline that builds a
+  release deploys it. Infrastructure code manages the infrastructure and does
+  not take part in a release.
+- **Controls live in the pipeline.** Promotion, approval, verification and
+  evidence apply to every service without extra work.
 
 ### Five obligations
-1. **Immutable, addressable artifact.** Build emits one artifact per commit with
-   a content-derived identity (in version 1, the image digest) and records it
-   in the run record. Deploy consumes that identity and never rebuilds.
-2. **Ordered promotion.** An artifact reaches a tier only after it has been
-   deployed to the previous one. Promotion is recorded in the run record.
-3. **Scoped, keyless identity.** The pipeline assumes one role per service per
-   environment through GitHub OIDC, plus the registry push role (see Artifacts
-   and registry). Trust is bound to the repository and the
-   GitHub Environment. No long-lived credentials.
-4. **Verified outcome.** Every deployment ends in a health verification.
-   - A failed verification fails the deployment and stops promotion.
-   - The deployer restores the previous artifact reference in the same
-     environment only. The run records the failure and the restore.
-   - Recovery to a known-good release is a new run that redeploys a previously
-     verified artifact through normal promotion and Production approval.
-5. **Evidence.** Every deployment writes a record to the run record: artifact
-   identity, environment, account, actor, time, verification result and any
-   restore.
-
-Anything beyond these five is a service choice, not part of the standard.
-
-### Verification for ECS
-Verification checks two things. The deployer confirms the running task
-definition uses the deployed image digest: the right artifact is running. The
-baseline health check confirms the service reports the deployed Git commit: the
-right code is serving.
-
-`restore` sets the ECS service back to the task definition ARN that was live
-before the deployment, which the deployer returns as its previous-state output.
-A restore is verified like any deployment. If the restore fails verification,
-the run records both failures and stops: there is no second restore.
-
-Each later deployer's ADR must define its own verification.
+1. **Immutable artifact.** Build produces one artifact per commit, identified by
+   its content (in version 1, the image digest). Deploy never rebuilds.
+2. **Ordered promotion.** An artifact reaches an environment only after the
+   previous one, and Production only after the existing approval gate
+   (ADR 0006). Promotion is recorded in the run record.
+3. **Keyless identity.** The pipeline assumes one role per service per
+   environment through GitHub OIDC, plus the registry push role (see
+   "Infrastructure and the registry"). Trust is bound to the repository and
+   GitHub Environment.
+4. **Verified outcome.** Every deployment is verified. A failure stops
+   promotion, the deployer restores the previous artifact in that environment
+   only, and both are recorded. Recovery to a known-good release is a new run
+   through normal promotion and approval.
+5. **Evidence.** Every deployment records the artifact, environment, account,
+   actor, time, verification result and any restore.
 
 ### Orchestrator and deployer
-- The **orchestrator** is standard and owned by the pipeline. For each
-  component and environment it resolves the artifact, applies the promotion
-  gate, assumes the role, calls the deployer, runs Verify and writes the
-  record.
-- A **deployer** is a composite action with a fixed input and output schema and
-  two verbs, `deploy` and `restore`. Its inputs are the artifact identity, the
-  environment and the target configuration. Its outputs are the result and a
-  reference to the previous state.
-- The verb is `restore`, not `rollback`, because the
-  [low-level design](https://ukhsa.atlassian.net/wiki/spaces/DP/pages/712605698/Low+Level+Design+LLD) reserves "rollback" for redeploying a previously verified artifact as a new run.
-- Version 1 ships one first-party deployer, `ecs`.
+- The **orchestrator**, owned by the pipeline, runs each component through
+  each environment: promotion gate, role, deployer, verification, record.
+- A **deployer** is a composite action with two verbs, `deploy` and `restore`.
+  It takes the artifact, environment and target, and returns its result and
+  the previous state. "Restore" is used because the
+  [low-level design](https://ukhsa.atlassian.net/wiki/spaces/DP/pages/712605698/Low+Level+Design+LLD)
+  reserves "rollback" for redeploying a verified artifact as a new run.
+- **ECS verification:** every listed service runs the deployed image digest,
+  and the service's health endpoint reports the deployed commit, as the
+  low-level design's health contract requires. `restore` sets each service
+  back to its previous task definition; if the restore also fails, the run
+  records both and stops.
+- The low-level design's deployment controls still apply: a build that is no
+  longer the latest on `main` is not deployed, and one environment deploys at a
+  time. Its checksum check on the built image becomes the digest check, since a
+  registry image is identified by its digest.
 
 ### Settings
-A new optional top-level `deploy.components` list describes what is deployed.
-It sits alongside the existing top-level `deploy.production` and `build`. It is
-registered under settings file version 1.3:
+A new optional top-level `deploy.components` list, in settings file version
+1.3, with new Check rules for `target`:
 
 ```yaml
 deploy:
   components:
-    - name: back-end
-      artifact: image            # version 1 accepts image only
+    - name: api
+      artifact: image            # version 1: image only
       target:
-        type: ecs                # version 1 accepts ecs only
-        cluster: "uhd-{env}-ecs"
-        service: "uhd-{env}-back-end"
+        type: ecs                # version 1: ecs only
+        cluster: "myapp-{env}-cluster"
+        services:                # every service that runs this image
+          - "myapp-{env}-api"
+          - "myapp-{env}-worker"
 ```
 
-- Only `target` is platform-specific. The rest of the file reads the same for
-  every target.
-- `{env}` is replaced with the environment name, so workflows hold no
-  hand-built resource names.
-- New CHK rules validate the `target` fields, so a missing field fails Check
-  and not Deploy.
-- Environment names stay free-form within the existing three categories
-  (Development, Pre-production, Production).
-- The existing `verification` and `deploy.production` settings keep their
-  meaning.
-- In version 1, components deploy one at a time in list order, each verified
-  before the next starts. A failure stops later components. Ordering beyond list
-  order (`depends_on`) is a later decision.
+- `{env}` is replaced with the environment name.
+- All services listed for a component move to the same digest together.
+- Components deploy one at a time, in list order; a failure stops later ones.
+- Version 1 deploys only from `main`, and has no deploy hooks. Services run
+  their own database migrations, idempotent and backwards compatible.
 
-### Existing controls
-The staleness gate, checksum gate and per-environment deploy concurrency
-specified in sections 3.2 and 3.3 of the low-level design apply to this Deploy
-stage. Deploy is still simulated, so these gates are designed but not yet
-built.
+### Infrastructure and the registry
+- Terraform (or equivalent) owns the infrastructure and an initial placeholder
+  image. It ignores changes to the deployed image, which only the pipeline
+  sets.
+- Images are pushed to one central ECR registry in a shared tools account, with
+  immutable tags and pull access for each environment account. Only the
+  pipeline pushes, through an OIDC role bound to `main` of the calling
+  repositories. Images are not copied between accounts.
+- This decides the registry part of open decision OD-18 (image publishing) in
+  the low-level design; how promotion is marked against an image is settled
+  when OD-18 is closed.
+- Images follow ADR 0010 for platform. Runtime configuration comes from the
+  environment, not the image.
 
-### Hooks and branches
-- Version 1 has no `pre_deploy` or `post_deploy` hooks. Migrations remain the
-  service's responsibility.
-- Version 1 deploys only from `main`.
-- Services with database migrations run them themselves, before serving
-  traffic: idempotent and backwards compatible, either at application start-up
-  or as a one-off task the service owns. The pipeline does not run migrations
-  in version 1.
+### Adopting the standard
+- A service adopts the standard **in parallel** with its existing deployment.
+  The pipeline deploys to a parallel set of services in each environment, which
+  take no public traffic and run with migrations and background work switched
+  off, so only the existing deployment changes data or processes work. The
+  existing deployment keeps the live services unchanged.
+- **Switch-over** is per service, when its team agrees: point the settings at
+  the live services, make the infrastructure code ignore their image, and turn
+  the existing deployment off.
+- **CI-only transition:** before switch-over, a service may use the pipeline
+  for CI only and keep its existing deployment. That deployment then deploys
+  the image the pipeline built, by digest, triggered by the service's own
+  workflow and never by the pipeline. Those releases have none of the
+  standard's approval, verification or evidence, so the transition needs an
+  agreed end date.
 
-### The Terraform boundary
-- Terraform owns the cluster, service, roles and networking, and the initial
-  placeholder artifact reference.
-- Terraform must not manage the deployed artifact reference, which for ECS is
-  the task-definition image. It uses `ignore_changes` or an equivalent.
-- The pipeline owns only that reference. It addresses resources by the names in
-  the settings file, which are the interface to the infrastructure code.
-- Terraform stays on the existing shared plan and apply workflow, outside the
-  application release path.
-
-### Artifacts and registry
-The standard requires immutable tags, a content-derived identity (the digest),
-read access from every environment account, and pushes only by the pipeline.
-
-Images are pushed to one central ECR registry in a shared tools account, with
-immutable tags and pull access granted to each environment account. Only the
-pipeline pushes, through a dedicated push role in the tools account assumed via
-GitHub OIDC and bound to the `main` branch of each calling service repository.
-The image itself is
-never copied. This decides the registry part of open decision OD-18 (image
-publishing); how promotion is marked against the image is settled when OD-18 is
-closed in the low-level design.
-
-Images follow ADR 0010 for platform.
-Runtime configuration is not baked into an artifact. It comes from the
-service's task definition, function environment or parameter store, managed
-by Terraform.
+### Scope of version 1
+- **In scope:** the obligations, the `ecs` deployer, image push and digest,
+  `deploy.components`, parallel running and deployment evidence.
+- **Done when:** a pilot service is deployed and verified by the pipeline, in
+  parallel, through Development, Pre-production and Production with Production
+  approval; its existing deployment is unaffected; and existing consumers run
+  unchanged.
 
 ### Exceptions
-Exceptions to this standard use an approved Architecture Exception.
-`exception_id` exists today only for unattended Production approval (CHK-10),
-with no owner or expiry. Owner and expiry fields would need a new settings
-version and rule. An exception cannot weaken obligations 3 to 5.
+Exceptions use an approved Architecture Exception. An exception may relax how
+an artifact is built or promoted (obligations 1 and 2), for example a service
+that must build per environment, but never identity, verification or evidence
+(obligations 3 to 5), because those are the controls the standard exists to
+guarantee.
 
 ## Later decisions
-Each needs its own ADR, which must also define its verification.
-- `lambda` deployer.
-- `static-site` deployer.
-- `custom` deployer, for platforms such as Glue, Step Functions and EC2.
-- `depends_on` between components.
-- `pre_deploy` and `post_deploy` hooks, including where they run and with what
-  identity. A GitHub-hosted runner usually cannot reach a private database, so
-  migrations may need to run inside the service's network, for example as a
-  one-off ECS task.
-- A sanctioned route for deploying feature branches to Development.
-- Artifacts other than `image` (zip and bundle).
+Each needs its own ADR, including its verification: `lambda`, `static-site`
+and `custom` deployers; `depends_on` between components; deploy hooks; a route
+for deploying feature branches; and non-image artifacts.
 
 ## Alternatives considered
-- **Adopt one existing app's workflow (HPUB's) as the standard.** It is closest
-  to the contract, but ties the standard to ECS and to HPUB's naming.
-- **Only first-party adapters, no `custom` type.** Simpler to govern, but any
-  other platform would fall outside the standard. Deferred to its own ADR.
-- **Keep an infra repo in the deploy path (Data Dashboard's model).** It couples
-  every application release to a Terraform run and to a second repository.
-- **Make Terraform manage the artifact reference.** Every release becomes an
-  infrastructure change, and recovery becomes a plan and apply.
+- **Adopt one team's existing workflow as the standard.** Quicker to start, but
+  ties the standard to one platform and one team's naming and conventions.
+- **Deploy releases from an infrastructure repository.** Couples every release
+  to a second repository and an infrastructure run, and puts the release
+  outside the pipeline's controls.
+- **Let infrastructure code manage the deployed image.** Every release becomes
+  an infrastructure change, and recovery becomes a plan and apply.
+- **Switch services over without a parallel run.** Faster, but a pipeline
+  defect would break live environments with no fallback.
 
 ## Consequences
-- Services describe what they deploy in one settings file, and most per-service
-  ECS deploy workflows go away.
-- Build must push the image to the registry and record its digest. It does not
-  do this today.
-- The low-level design's rollback section needs to describe the in-environment
-  restore.
-- Services that rebuild or repackage per environment must move configuration to
-  runtime, or hold an approved Architecture Exception.
-- Data Dashboard leaves the infra repo's release path. Its Terraform needs
-  `ignore_changes` on the ECS image, a bootstrap image and registry access.
-- A restore does not undo database migrations. Migrations must stay backwards
+- Services describe what they deploy in one settings file, and per-service
+  deploy workflows go away.
+- Build must push images and record their digest.
+- The low-level design needs the in-environment restore and digest check.
+- Services that build per environment must move configuration to runtime or
+  hold an exception.
+- A restore does not undo migrations, so migrations must stay backwards
   compatible.
-- Teams lose the habit of deploying any git ref to any environment. Version 1
-  deploys only from `main`, and a Development route for feature branches needs a
-  later ADR.
-- The settings rules, consumer guide, roadmap, low-level design and run record
-  need updating. Deploy remains simulated until the `ecs` deployer lands.
+- Parallel running adds cost while both run, and services need a way to start
+  without migrations or background work.
+- In version 1, only `main` is deployed; deploying other branches to an
+  environment needs a later decision.
 
-## Adoption order
-1. HPUB backend in Development. It is closest to the contract: it promotes one
-   digest, deploys from the application repo and already ignores image changes
-   in Terraform.
-2. Data Dashboard API, the first migration away from an infra repository. It
-   needs Terraform `ignore_changes`, a bootstrap image and registry access done
-   before its deployer work starts.
-3. Remaining ECS services.
-
+## Adoption
+Data Dashboard is the pilot, followed by HPUB, then the remaining ECS services.
 Later deployers follow their own ADRs.
 
-## Adoption notes
-These are not questions for the standard.
-- **HPUB:** is the deploy single-account or two-account, and does its SSM image
-  pointer stay as an audit record?
-- **Data Dashboard:** are `dpd` and `perf` pipeline-managed environments?
-- **PETS:** runtime configuration, or a time-boxed per-environment build
-  exception?
-- **Main-only:** before adoption, confirm with HPUB and Data Dashboard that
-  deploying only from `main` fits how they test in Development.
+What adoption means for each, from the review:
+
+- **Data Dashboard.** Its back-end image runs as six ECS services, deployed
+  today by a separate infrastructure repository that copies the most recent
+  image into each account and deploys Production first without an approval
+  step. Adopting means:
+  - Production moves to last, behind approval;
+  - its containers, which run migrations at every start, need switches for
+    migrations and background work before parallel services run;
+  - environment accounts need pull access to the central registry, which it
+    already publishes to;
+  - the infrastructure repository continues to deploy its ingestion Lambda and
+    front end until those are covered.
+  Agree which of its environments become pipeline-managed: its automatic path
+  covers `dev`, `dpd`, staging and Production, and others deploy from their own
+  branches.
+- **HPUB** (as reported by the team) already promotes one image digest and
+  ignores image changes in Terraform, so it is closest to the contract.
+  Confirm whether it deploys single- or two-account, and whether its SSM image
+  pointer stays as an audit record.
+- **PETS** (as reported by the team) builds per environment, so it needs
+  runtime configuration or a time-boxed exception, and a Lambda deployer.
+- **All pilots:** confirm that deploying only from `main` fits how they test in
+  Development.
