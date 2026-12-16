@@ -5,19 +5,27 @@
 
 ## Context
 The standard pipeline checks, tests, scans and builds a service, but its Deploy
-and Verify stages are placeholders. Each team still deploys to AWS in its own
-way, so the controls the Pipeline Standard requires (approval before
-Production, verified releases and evidence of what was deployed) depend on each
-team's workflow rather than being guaranteed.
+and Verify steps are placeholders. To propose a standard for deployments, we
+reviewed how three UKHSA platforms deploy to AWS today, from their application
+and infrastructure repositories: Data Dashboard, HPUB and Pre-Entry (PETS).
 
-A review of three UKHSA applications' deployment workflows (HPUB,
-Pre-Entry/PETS and Data Dashboard) found they share three primitives: an image
-pushed to a registry and an ECS service updated to use it; code or an image
-deployed to Lambda; and static assets synced to S3. They differ in how
-artifacts move between environments, how configuration is injected, which
-repository performs the release, and how a release is checked. A standard
-therefore needs to fix the controls, not the compute platform or how a team
-organises its infrastructure code.
+| | Data Dashboard | HPUB | PETS | Addressed by |
+|---|---|---|---|---|
+| Compute | ECS; Lambda for ingestion | ECS; Lambda for event processing | Lambda, API Gateway, S3 and CloudFront | One deployer per target |
+| Who releases | A separate infrastructure repository | Its application repositories | Each application repository | Principle: releases and infrastructure are separate |
+| Built once for every environment | Yes | Yes | No, built per environment | Obligation 1 |
+| Deployed artifact identified by its content | No, the most recent image is deployed | Partly: digest or commit tag, and tags can be overwritten | No, a fixed package is overwritten | Obligation 1 |
+| Promotion order and Production approval | Production first, with no approval step | Order enforced only when retagging; approval not visible in code | Manual per environment; approval not visible in code | Obligation 2 |
+| Infrastructure code manages the deployed version | Yes | Yes, through an SSM parameter | No, code is deployed outside Terraform | Principle: releases and infrastructure are separate |
+| Verification and restore | Not confirmed | Stability wait, health check and ECS circuit breaker | None | Obligation 4 |
+
+Between them, the platforms use three deployment primitives: an image
+deployed to ECS, code deployed to Lambda, and static assets synced to S3.
+Around those primitives they differ in almost everything, and the controls
+the Pipeline Standard requires (Production approval, a known deployed
+artifact, verification and evidence) depend on each team's workflow rather
+than being guaranteed. A standard therefore needs to fix the controls, not
+the compute platform or how a team organises its infrastructure code.
 
 ## Decision
 The pipeline deploys and verifies every release, as a contract that any AWS
@@ -95,13 +103,15 @@ deploy:
   idempotent and backwards compatible.
 
 ### Infrastructure and the registry
+- The team that owns a service owns its infrastructure code. This ADR does not
+  decide where that code lives; it only requires what follows.
 - Terraform (or equivalent) owns the infrastructure and an initial placeholder
   image. It ignores changes to the deployed image, which only the pipeline
   sets.
-- Images are pushed to one central ECR registry in a shared tools account, with
-  immutable tags and pull access for each environment account. Only the
-  pipeline pushes, through an OIDC role bound to `main` of the calling
-  repositories. Images are not copied between accounts.
+- Images are pushed to one central ECR registry in a shared tools account,
+  tagged with their commit, with immutable tags and pull access for each
+  environment account. Only the pipeline pushes, through an OIDC role bound to
+  `main` of the calling repositories. Images are not copied between accounts.
 - Where images are published was an open question in the low-level design;
   this answers it. The run record is the record of promotion; marking a
   promotion on the image in the registry is a later decision.
@@ -112,29 +122,38 @@ deploy:
   deployed everywhere.
 
 ### Adopting the standard
-- A service adopts the standard **in parallel** with its existing deployment.
-  The pipeline deploys to a parallel set of services in each environment, which
-  take no public traffic and run with migrations and background work switched
-  off, so only the existing deployment changes data or processes work. The
-  existing deployment keeps the live services unchanged.
-- **Switch-over** is per service, when its team agrees: point the settings at
-  the live services, make the infrastructure code ignore their image, and turn
-  the existing deployment off.
-- **CI-only transition:** before parallel running, a service may use the
-  pipeline for CI only and keep its existing deployment:
+- **New services** have no existing deployment, so they skip the stages below:
+  their infrastructure code creates the services with a placeholder image, and
+  the pipeline deploys from the first release.
+- **CI-only transition.** A service with an existing deployment first uses the
+  pipeline for CI only. This is required if that deployment builds its own
+  image, so the image is built once:
   1. The service's settings have no `deploy.components`, so the pipeline
-     checks, tests, scans and builds, pushes the image, records its digest in
-     the run record and stops.
-  2. The service's own workflow, triggered by `workflow_run` when a pipeline
-     run on `main` succeeds, reads the digest from the run record and starts
-     its existing deployment.
+     checks, tests, scans and builds, pushes the image tagged with its commit,
+     records its digest in the run record and stops.
+  2. The service's own workflow, triggered by a push to `main`, waits for the
+     pipeline's image for that commit to appear in the registry, reads its
+     digest and starts the existing deployment.
   3. The existing deployment deploys that digest, not the most recent image.
 
-  The handover and its credentials belong to the service; the pipeline never
-  calls another repository. Releases deployed this way have none of the
-  standard's approval, verification or evidence, so the transition needs an
-  agreed end date, after which the service moves to parallel running and
-  switch-over.
+  This handover depends only on the image, not on the pipeline run finishing,
+  so it keeps working during parallel running, when the run goes on to deploy
+  the parallel services and waits for Production approval. The handover and
+  its credentials belong to the service; the pipeline never calls another
+  repository.
+- **Parallel running.** The pipeline deploys to a parallel set of services in
+  each environment, created by the service's infrastructure code. They take no
+  public traffic and run with migrations and background work switched off, so
+  only the existing deployment changes data or processes work. The existing
+  deployment keeps deploying the live services through the handover, so both
+  run the same image.
+- **Switch-over** is per service, when its team agrees: point the settings at
+  the live services, make the infrastructure code ignore their image, remove
+  the parallel services, and turn off the existing deployment and the handover.
+
+Until switch-over, releases to the live services have none of the standard's
+approval, verification or evidence, so each adoption needs an owner and an
+agreed end date.
 
 ### Exceptions
 Exceptions use an approved Architecture Exception. An exception may relax how
@@ -146,8 +165,10 @@ guarantee.
 ## Later decisions
 Each needs its own ADR, including its verification: `lambda`, `static-site`
 and `custom` deployers; `depends_on` between components; deploy hooks; a route
-for deploying feature branches; non-image artifacts; and marking promotions on
-the image in the registry.
+for deploying feature branches; non-image artifacts; marking promotions on the
+image in the registry; and a standard infrastructure baseline for deploy
+targets, building on the shared Terraform modules and reusable workflows teams
+already use.
 
 ## Alternatives considered
 - **Adopt one team's existing workflow as the standard.** Quicker to start, but
@@ -168,7 +189,7 @@ the image in the registry.
 ## Consequences
 - At switch-over, a service describes what it deploys in one settings file and
   its own deploy workflow goes away.
-- Build must push images and record their digest.
+- Build must push images tagged with their commit and record their digest.
 - The low-level design needs the in-environment restore and digest check.
 - Services that build per environment must move configuration to runtime or
   hold an exception.
@@ -176,9 +197,9 @@ the image in the registry.
   compatible.
 - Parallel running adds cost while both run, and services need a way to start
   without migrations or background work.
-- During a CI-only transition, releases are not covered by the standard's
-  approval, verification or evidence, so each transition needs an owner and
-  an end date.
+- Until a service switches over, its live releases are not covered by the
+  standard's approval, verification or evidence, so each adoption needs an
+  owner and an end date.
 - Teams cannot deploy branches other than `main` through the pipeline until a
   later decision provides a route.
 
@@ -186,8 +207,9 @@ the image in the registry.
 Data Dashboard is the pilot, followed by HPUB, then the remaining ECS services.
 Services on other compute adopt once the deployer they need has its own ADR.
 
-Each service moves through the stages in "Adopting the standard": an optional
-CI-only transition, then parallel running, then switch-over.
+Each service with an existing deployment moves through the stages in
+"Adopting the standard": a CI-only transition where needed, then parallel
+running, then switch-over.
 
 ### Data Dashboard
 **Today.** Its back-end image runs as six ECS services. A separate
@@ -195,19 +217,19 @@ infrastructure repository deploys it: it copies the most recent image into each
 environment account and deploys Production first, without an approval step.
 Containers run database migrations every time they start.
 
-**1. CI-only transition (optional, time-boxed).**
-- The pipeline builds the back-end image, pushes it to the central registry and
-  records its digest. Data Dashboard's own build and push are removed, so the
-  image is built once.
-- Today its build workflow sends a `repository_dispatch` event to the
-  infrastructure repository. That is replaced by a workflow in Data
-  Dashboard's repository, triggered by `workflow_run` when a pipeline run on
-  `main` succeeds, which reads the digest from the run record and sends it in
-  the `repository_dispatch` event. The pipeline takes no part in this.
+**1. CI-only transition (time-boxed).** Required, because its existing
+deployment uses an image Data Dashboard builds itself.
+- The pipeline builds the back-end image and pushes it to the central
+  registry.
+- Today its build workflow, triggered by a push to `main`, builds and pushes
+  the image, then sends a `repository_dispatch` event to the infrastructure
+  repository. It stops building and pushing; instead it waits for the
+  pipeline's image for that commit, reads its digest and sends it in the same
+  event. The pipeline takes no part in this.
 - The infrastructure repository deploys that digest instead of the most recent
   image.
 - Live releases are otherwise unchanged, including Production first without
-  approval. That is why this stage needs an end date.
+  approval, until switch-over.
 
 **2. Parallel running.**
 - The infrastructure repository creates a parallel set of the six services in
@@ -219,13 +241,14 @@ Containers run database migrations every time they start.
 - The settings list the parallel services under `deploy.components`, and the
   pipeline deploys them through every environment, with Production last and
   behind approval.
-- The infrastructure repository keeps deploying the live services as before.
+- The infrastructure repository keeps deploying the live services through the
+  handover, so the live and parallel services run the same image.
 
 **3. Switch-over (when the team agrees).**
 - The settings point at the live services, Terraform ignores their image, and
   the parallel services are removed.
-- The infrastructure repository stops deploying the back end. Images are no
-  longer copied between accounts.
+- The infrastructure repository stops deploying the back end, and the
+  handover is removed. Images are no longer copied between accounts.
 - From then on, Production deploys last and behind approval.
 
 **Not changed by this ADR.**
@@ -238,15 +261,22 @@ Containers run database migrations every time they start.
   branches stay as they are, unless the team agrees otherwise.
 
 ### HPUB
-As reported by the team, it already promotes one image digest and its
-Terraform ignores image changes, so it is closest to the contract and may go
-straight to parallel running. To confirm: whether it deploys to one account or
-two, and whether its SSM image pointer stays as an audit record.
+Closest to the contract: it builds each image once, configures it at runtime,
+and deploys it with OIDC, a stability wait and a health check. To adopt:
+- Terraform must stop managing the deployed image, which it currently reads
+  from an SSM parameter, or a scheduled apply could revert a release.
+- Images must be immutable and promoted by digest rather than by retagging.
+- Its health endpoint must report the deployed commit.
+- Its back-end containers set up scheduled jobs at start, so parallel services
+  need a switch for background work.
+- It builds from `develop` as well as `main`, so deploying only from `main`
+  needs agreeing.
+- Its event-processing Lambdas stay as they are until a Lambda deployer exists.
 
 ### PETS
-As reported by the team, it builds per environment and deploys to Lambda and
-S3. It cannot adopt until it moves configuration to runtime (or holds a
-time-boxed exception), and the Lambda and static-site deployers exist.
-
-### To confirm with Data Dashboard and HPUB
-That deploying only from `main` fits how they test in Development.
+Furthest from the contract, and it does not use ECS. To adopt:
+- It needs runtime configuration, or a time-boxed exception, instead of
+  building per environment.
+- Its deployments also update API Gateway and load reference data, which need
+  a deployer or deploy hooks.
+- It deploys from
