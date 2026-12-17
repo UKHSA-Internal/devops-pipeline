@@ -114,6 +114,13 @@ service declares (ADR 0010, Arm image builds). This answers the low-level
 design's open question on where images are published. The registry's owner is
 to be agreed.
 
+Images are kept by count, not age: a lifecycle rule keeps a fixed number of
+the most recent images per repository, set by the registry owner, so the
+image running in Production and the one before it are never removed. ECR
+cannot see which image is running, so keeping images by promotion instead
+waits for the later decision on marking promotion in the registry.
+
+### Adopting the standard
 ### Adopting the standard
 A new service has no existing deployment, so the pipeline deploys it from its
 first release. A service with an existing deployment adopts in three stages:
