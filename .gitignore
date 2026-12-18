@@ -7,3 +7,10 @@ tests/fixtures/structured-test/test-results/
 tests/fixtures/structured-test/.coverage.*
 .DS_Store
 CLAUDE.local.md
+
+# Structurizr's own working directory: thumbnails, a search index, a lock file
+# and logs. All of it is rebuilt on start.
+docs/diagrams/c4/.structurizr/
+# Written when you press Save workspace in the browser. Layout comes from the
+# autoLayout lines in workspace.dsl, so this file is not the source of anything.
+docs/diagrams/c4/workspace.json

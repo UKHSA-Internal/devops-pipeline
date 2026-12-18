@@ -1,6 +1,10 @@
-.PHONY: help check-settings test-pregate-local test-standard-pipeline-local test-pipeline-failing-test test-pipeline-failing-check test-pipeline-settings-errors test-pipeline-settings-warnings test-pipeline-approval-modes test-pipeline-node test-pipeline-missing-version-file test-pipeline-unsupported-language test-pipeline-pinned-python-version install-hooks test-pipeline-structured-test
+.PHONY: help check-settings test-pregate-local test-standard-pipeline-local test-pipeline-failing-test test-pipeline-failing-check test-pipeline-settings-errors test-pipeline-settings-warnings test-pipeline-approval-modes test-pipeline-node test-pipeline-missing-version-file test-pipeline-unsupported-language test-pipeline-pinned-python-version install-hooks test-pipeline-structured-test diagrams-edit diagrams-check
 
 ACT_RUNNER_IMAGE ?= catthehacker/ubuntu:act-latest
+# Pinned by digest so every render and every check uses the same tool. A tag can
+# be moved to different content; a digest cannot. Bump it deliberately: pull the
+# image, take the digest it prints, rebuild the diagrams and commit them with it.
+STRUCTURIZR_IMAGE ?= structurizr/structurizr@sha256:8aebde645a7cc8d3b9e1e774cd6d75a84ce45d74ae70eb783876182fe7db31a2
 ACT_EVENT_FILE ?=
 PYTHON ?= python3
 
@@ -99,6 +103,12 @@ test-pipeline-structured-test: ## Run the pipeline for a service with three para
 	@rm -rf tests/fixtures/structured-test/test-results tests/fixtures/structured-test/.coverage.*
 	@./act-run.sh workflow_call -W .github/workflows/standard-pipeline.yml --input settings_path=tests/fixtures/structured-test/.github/pipeline-settings.yml -P ubuntu-latest=$(ACT_RUNNER_IMAGE)
 	@grep -q '"test": "PASSED"' .act-artifacts/run-record.json && python3 -c "import json; suites = json.load(open('.act-artifacts/run-record.json'))['test_suites']; assert sorted(s['name'] for s in suites) == ['coverage', 'lint', 'static', 'unit'] and all(s['result'] == 'PASSED' for s in suites), suites" && echo "OK: three suites and the final step PASSED, test PASSED"
+
+diagrams-edit: ## Open the C4 diagrams in Structurizr at http://localhost:8080 (needs Docker)
+	@docker run -it --rm -p 8080:8080 -v "$(CURDIR)/docs/diagrams/c4:/usr/local/structurizr" $(STRUCTURIZR_IMAGE) local
+
+diagrams-check: ## Check the C4 workspace file parses (needs Docker)
+	@docker run --rm -v "$(CURDIR)/docs/diagrams/c4:/usr/local/structurizr" $(STRUCTURIZR_IMAGE) validate -workspace /usr/local/structurizr/workspace.dsl
 
 install-hooks: ## Configure this repository to use the local Git hooks
 	@git config core.hooksPath .githooks
