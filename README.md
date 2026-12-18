@@ -24,6 +24,7 @@ This repository is supported for UKHSA teams only.
 - **See what the pipeline does today:** read the [roadmap](ROADMAP.md) before adopting.
 - **Use the pipeline:** follow the [consumer guide](docs/consumer-guide.md).
 - **Develop and test locally:** see the [local development guide](docs/local-development.md).
+- **See the proposed AWS deployment standard:** read [ADR 0008](docs/adr/0008-aws-deployment-standard.md).
 - **Release the workflow package:** use the [release guide](docs/workflow-release.md).
 - **Check service settings:** see the [settings rules](docs/settings-rules.md) and the [settings checker reference](packages/settings-checker/README.md).
 - **Contribute:** read [CONTRIBUTING.md](CONTRIBUTING.md) for branch, commit,
