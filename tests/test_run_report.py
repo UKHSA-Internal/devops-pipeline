@@ -374,6 +374,7 @@ class RunRecordFileTests(unittest.TestCase):
         self.assertEqual(
             set(record),
             {
+                "schema_version",
                 "context",
                 "timestamps",
                 "steps",
@@ -385,6 +386,8 @@ class RunRecordFileTests(unittest.TestCase):
                 "governance",
             },
         )
+        self.assertEqual(next(iter(record)), "schema_version")
+        self.assertEqual(record["schema_version"], 1)
         self.assertEqual(
             set(record["context"]),
             {

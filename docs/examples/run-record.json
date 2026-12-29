@@ -1,4 +1,5 @@
 {
+  "schema_version": 1,
   "context": {
     "pipeline_run_id": "4812093765",
     "repository": "UKHSA-Internal/payments-api",

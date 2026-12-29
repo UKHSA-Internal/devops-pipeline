@@ -40,6 +40,7 @@ Intended before March 2027. Nothing here has a date and some of it has not start
 | Item | What It Changes for a Service |
 |---|---|
 | Deployment to AWS | Deploy stops being a stub. A service deploys to its own accounts through the shared pipeline |
+| Run records published to S3 | The run record of each run on `main` is also kept in S3, with a `schema_version`. A caller changes nothing, but needs `id-token: write` |
 | More scanning in the Scan step | Secret scanning is live and blocking. Next come blocking thresholds for code findings, which are being agreed with the agency's security function, then waivers, and dependency, image and infrastructure scans |
 | Secrets after authentication | A service reaches the secrets it needs once the pipeline has authenticated to its cloud account |
 | AI-assisted code review | A pull request carries review comments from a tool. Inform only, it blocks nothing |
