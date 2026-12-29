@@ -13,6 +13,14 @@ on:
         description: 'Snyk API token for the Scan stage'
         required: false
 
+# Where the run record is published (publish-report job). Pipeline-owned and
+# empty for now: they are set when the bucket exists, and publishing is
+# skipped while any of them is empty.
+env:
+  RUN_RECORDS_BUCKET: ''
+  RUN_RECORDS_REGION: ''
+  RUN_RECORDS_ROLE_ARN: ''
+
 # No workflow-level permissions: a called workflow can only reduce what its
 # caller grants, so every job sets contents: read itself. Only approval-guard
 # and publish-report set none, so they inherit the caller's token and can read
@@ -716,3 +724,6 @@ jobs:
           gate_opened_at: ${{ needs.approval-guard.outputs.gate_opened_at }}
           start_time: ${{ needs.check.outputs.start_time }}
           trigger_type: ${{ github.event_name }}
+          run_records_bucket: ${{ env.RUN_RECORDS_BUCKET }}
+          run_records_region: ${{ env.RUN_RECORDS_REGION }}
+          run_records_role_arn: ${{ env.RUN_RECORDS_ROLE_ARN }}

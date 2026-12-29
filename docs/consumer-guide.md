@@ -428,6 +428,10 @@ does not run.
 
 ### What the run record shows
 
+The top-level `schema_version` (currently `1`) is the first key. It identifies
+the layout of the record, so anything that reads published records can tell
+which layout it has. Adding fields to a layout keeps its number.
+
 The top-level `build.platform` records the image platform built, or `null` when
 Build did not run.
 
@@ -468,6 +472,18 @@ When approval stops Production:
 
 After a re-run, the record shows the approvals the GitHub API returns, which
 may include approvals from earlier attempts of the same run.
+
+#### Publishing to S3
+
+Besides the workflow artifact, a run on `main` also publishes the record to S3
+once the platform has a bucket configured. You change nothing in your caller.
+The pipeline never overwrites a published record, and a failure to publish
+never fails the run: the job summary says whether the record was published,
+skipped or failed.
+
+Publishing needs `id-token: write` in the caller workflow (the app-template
+caller already has it). Without it, publishing is skipped and the run shows a
+warning: add the permission to your caller.
 
 ### Troubleshooting
 

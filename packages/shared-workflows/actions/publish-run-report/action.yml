@@ -82,6 +82,18 @@ inputs:
   trigger_type:
     description: GitHub event that triggered the workflow
     required: true
+  run_records_bucket:
+    description: S3 bucket the run record is published to. Publishing is skipped while this, the region or the role ARN is empty.
+    required: false
+    default: ''
+  run_records_region:
+    description: AWS region of the run records bucket
+    required: false
+    default: ''
+  run_records_role_arn:
+    description: ARN of the role assumed through OIDC to write to the run records bucket
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -169,3 +181,50 @@ runs:
         name: run-record-${{ github.run_id }}
         path: run-record.json
         if-no-files-found: error
+
+    - name: Decide Run Record Publishing
+      id: decide
+      continue-on-error: true
+      shell: bash
+      env:
+        ACT: ${{ env.ACT }}
+        REF: ${{ github.ref }}
+        REPOSITORY: ${{ github.repository }}
+        RUN_ID: ${{ github.run_id }}
+        RUN_ATTEMPT: ${{ github.run_attempt }}
+        RUN_RECORDS_BUCKET: ${{ inputs.run_records_bucket }}
+        RUN_RECORDS_REGION: ${{ inputs.run_records_region }}
+        RUN_RECORDS_ROLE_ARN: ${{ inputs.run_records_role_arn }}
+      run: python3 "${{ github.action_path }}/publish_run_record.py"
+
+    - name: Configure AWS Credentials
+      id: aws
+      if: ${{ steps.decide.outputs.publish == 'true' }}
+      continue-on-error: true
+      uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+      with:
+        role-to-assume: ${{ inputs.run_records_role_arn }}
+        aws-region: ${{ inputs.run_records_region }}
+
+    - name: Upload Run Record To S3
+      id: upload
+      if: ${{ steps.decide.outputs.publish == 'true' && steps.aws.outcome == 'success' }}
+      continue-on-error: true
+      shell: bash
+      env:
+        BUCKET: ${{ inputs.run_records_bucket }}
+        KEY: ${{ steps.decide.outputs.key }}
+      run: python3 "${{ github.action_path }}/upload_run_record.py" upload
+
+    - name: Run Record Publishing Summary
+      if: ${{ always() }}
+      continue-on-error: true
+      shell: bash
+      env:
+        DECIDE_OUTCOME: ${{ steps.decide.outcome }}
+        PUBLISH: ${{ steps.decide.outputs.publish }}
+        KEY: ${{ steps.decide.outputs.key }}
+        AWS_OUTCOME: ${{ steps.aws.outcome }}
+        UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+        UPLOAD_ERROR: ${{ steps.upload.outputs.error }}
+      run: python3 "${{ github.action_path }}/upload_run_record.py" summary

@@ -14,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import approvals as approvals_api  # noqa: E402
 
+SCHEMA_VERSION = 1
+
 RESULTS = {
     "success": "PASSED",
     "failure": "FAILED",
@@ -223,6 +225,7 @@ def create_report(
     blocked = blocked_reason(environment, approvals["approvers"])
 
     return {
+        "schema_version": SCHEMA_VERSION,
         "context": {
             "pipeline_run_id": environment["run_id"],
             "repository": environment["repository"],
